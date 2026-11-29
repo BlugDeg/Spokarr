@@ -3,6 +3,12 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Chaptarr: a 10-character ASIN that is a valid ISBN-10 is looked up as `isbn:<asin>` first; the title
+  search stays as the fallback (#19).
+
 ## [0.14.0] – 2026-11-29
 
 ### Added
