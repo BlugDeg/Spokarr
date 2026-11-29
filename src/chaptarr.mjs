@@ -57,6 +57,14 @@ const words = (s) => [...new Set(norm(cleanTitle(s).replace(SERIES_SUFFIX, '')).
 // Collections and companion books carry the title as well – they are never the requested book
 const NOT_THE_BOOK = /\b(collection|box ?set|boxed set|books? \d+ ?[-–] ?\d+|omnibus|workbook|study guide|summary|sammelband|gesamtausgabe)\b/i;
 
+// True when `candTitle` is `title` followed by a subtitle (": …" or " – …") or an alternate title
+// (", or …": "The Hobbit, or There and Back Again")
+function isTitleWithSubtitle(title, candTitle) {
+  const want = cleanTitle(title).toLowerCase();
+  const have = cleanTitle(candTitle).toLowerCase();
+  return !!want && have.startsWith(want) && /^(\s*[:–—]|\s+-\s|,\s+or\s)/.test(have.slice(want.length));
+}
+
 /**
  * How well a Chaptarr lookup result fits the requested book: the author has to match, then the title
  * words. Extra words count against it, so "… Student Workbook" or "Summary of …" lose against the
@@ -77,8 +85,10 @@ export function matchScore(book, cand) {
   const hit = want.filter((w) => have.includes(w)).length / want.length;
   if (hit < 0.75) return 0;
   const extra = have.filter((w) => !want.includes(w)).length / Math.max(1, have.length);
-  // more than half of the candidate's title is something else: a companion book, not the book
-  if (extra > 0.5) return 0;
+  // more than half of the candidate's title is something else: a companion book, not the book –
+  // unless it is only the requested title plus a subtitle ("Start With Why" is listed as
+  // "Start with Why: How Great Leaders Inspire Everyone to Take Action")
+  if (extra > 0.5 && !isTitleWithSubtitle(book.title, cand.title)) return 0;
   return hit - extra;
 }
 
