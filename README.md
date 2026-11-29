@@ -92,6 +92,8 @@ the request page in front of it instead – see [Chaptarr as backend](#chaptarr-
 - 🐌 **Stalled downloads** are detected (no progress for a configurable time) and reported. “Search again”
   picks another release and removes the stalled one from the download client – only if a better release
   was found.
+- 📜 **Log** in the settings: what happened and what went wrong, filterable and searchable, as a download
+  for bug reports – keys and passwords masked.
 - ⚙️ **Settings in the browser**: Audible store, discover rows, Audiobookshelf, download clients, Prowlarr
   and indexers – each with a connection test, plus path mapping when a client sees the disk differently.
 - 🪶 **Lightweight**: plain Node.js without dependencies and JSON files instead of a database – runs fine

@@ -17,6 +17,11 @@ versions follow [Semantic Versioning](https://semver.org/).
     6 hours) and a Goodreads library export (CSV, “to-read” shelf – Goodreads ended its shelf RSS feeds).
     Entries are matched to Audible by title and author, shown on Discover and, if wanted, requested five
     at a time.
+- **Log** (*Settings → Log*): everything Spokarr does, with warnings and errors marked – including the
+  error messages people see in the interface and searches that found nothing. Filter for problems,
+  search, live view and download as a text file. Kept in `data/logs/spokarr.log` (2 MB, one older file),
+  so it survives a restart. API keys, passwords, tokens and Discord webhooks are masked, also in the
+  console output.
 
 
 ### Added

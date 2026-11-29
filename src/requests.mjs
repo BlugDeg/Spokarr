@@ -9,7 +9,7 @@ import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload }
 import { chaptarrEnabled, chaptarrSearchAgain, sendToChaptarr } from './chaptarr.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, firstAuthor, log, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
+import { cleanTitle, firstAuthor, log, logWarn, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -149,6 +149,7 @@ async function startDownload(req, guid) {
     Object.assign(req, { progress: 0, release: null, nzo: null, download: null, eta: '', stalled: false, updatedAt: new Date().toISOString() });
     req.status = 'not_found';
     req.message = guid ? msg('chosen_gone') : releases.length ? msg('no_safe_match', { count: releases.length }) : msg('nothing_found');
+    logWarn('No release:', req.book.title, releases.length ? `– ${releases.length} results, none a safe match` : '– nothing found on the indexers');
     return;
   }
   // replacing a stalled or running download: remove the old one from its client first
@@ -327,7 +328,7 @@ async function removeSource(p) {
   for (let i = 1; i <= 5; i++) {
     try { await fs.rm(p, { recursive: true, force: true }); return; }
     catch (e) {
-      if (i === 5) { console.warn('[spokarr] source left behind (' + (e && e.code) + '): ' + p); return; }
+      if (i === 5) { logWarn('Download source left behind (' + (e && e.code) + '): ' + p); return; }
       await new Promise((r) => setTimeout(r, 2000 * i));
     }
   }
@@ -483,7 +484,7 @@ export async function poll() {
         if (!req.stalled && now - req.progressAt > hours * 3600e3) {
           req.stalled = true;
           notify('stalled', req, { hours });
-          log('Download stalled', req.book.title);
+          logWarn('Download stalled:', req.book.title);
         }
         req.message = req.stalled ? msg('stalled', { hours })
           : st.waiting ? msg('chaptarr_waiting')

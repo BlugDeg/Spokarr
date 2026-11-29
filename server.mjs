@@ -23,7 +23,7 @@ import { testNzbget } from './src/nzbget.mjs';
 import { follow, followsOf, importGoodreads, listOf, listSettings, personalRows, removeFromList, runWatchJobs, setLists, syncHardcover, unfollow } from './src/watch.mjs';
 import { testSab } from './src/sab.mjs';
 import { DEFAULT_PERMISSIONS, LIBRARY_DIR, loadState, save, state } from './src/store.mjs';
-import { cached, isHttps, log, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
+import { cached, isHttps, log, logBuffer, logError, logWarn, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
 
 const VERSION = JSON.parse(fss.readFileSync(new URL('./package.json', import.meta.url))).version;
 const PORT = Number(process.env.PORT || 5057);
@@ -317,6 +317,23 @@ route('GET', '/api/auth/oidc/callback', PUBLIC_ROUTE, async ({ req, res, url }) 
 });
 route('POST', '/api/auth/logout', PUBLIC_ROUTE, async ({ req, res }) => { await logout(req, res); return { ok: true }; });
 
+// ---------- Log (admins) ----------
+const logMatch = (url) => {
+  const level = url.searchParams.get('level') || '';
+  const q = (url.searchParams.get('q') || '').toLowerCase();
+  return logBuffer.filter((e) => (level === 'problems' ? e.level !== 'info' : true) && (!q || e.text.toLowerCase().includes(q)));
+};
+route('GET', '/api/logs', ADMIN, ({ url }) => {
+  const all = logMatch(url);
+  const limit = Math.min(1000, Math.max(50, Number(url.searchParams.get('limit')) || 300));
+  return { total: logBuffer.length, matching: all.length, problems: logBuffer.filter((e) => e.level !== 'info').length, entries: all.slice(-limit).reverse() };
+});
+route('GET', '/api/logs/download', ADMIN, ({ res, url }) => {
+  const txt = logMatch(url).map((e) => `${e.at} ${e.level.toUpperCase().padEnd(5)} ${e.text}`).join('\n') + '\n';
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="spokarr-${VERSION}-log.txt"`, 'Cache-Control': 'no-store' });
+  res.end(`Spokarr ${VERSION} – ${new Date().toISOString()}\n\n` + txt);
+});
+
 // ---------- Following and reading lists (per person) ----------
 route('GET', '/api/me/follows', USER, ({ user }) => followsOf(user));
 route('POST', '/api/me/follows', USER, ({ user, body }) => follow(user, body));
@@ -560,8 +577,14 @@ const server = http.createServer(async (req, res) => {
     });
     fss.createReadStream(file).pipe(res);
   } catch (e) {
-    if (e instanceof UserError) return send(res, e.status, { error: e.code, params: e.params });
-    log('Error', req.method, p, e.message);
+    if (e instanceof UserError) {
+      // what users see as an error message also belongs in the log (not: signed out, unknown pages)
+      if (!['unauthorized', 'not_found', 'already_requested'].includes(e.code)) {
+        logWarn(`${req.method} ${p} → ${e.code}`, Object.keys(e.params || {}).length ? JSON.stringify(e.params) : '');
+      }
+      return send(res, e.status, { error: e.code, params: e.params });
+    }
+    logError('Error', req.method, p, e.message);
     send(res, 502, { error: 'upstream', params: { message: e.message } });
   }
 });

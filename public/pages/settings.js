@@ -3,7 +3,7 @@ import { t } from '../i18n.js';
 import { api, busy, copyText, errText, esc, icon, languageName, post, put, toast, view } from '../lib.js';
 import { session } from '../session.js';
 
-const TABS = ['general', 'abs', 'downloads', 'indexers', 'notifications', 'about'];
+const TABS = ['general', 'abs', 'downloads', 'indexers', 'notifications', 'log', 'about'];
 const REGION_NAMES = { us: 'audible.com (US)', uk: 'audible.co.uk', ca: 'audible.ca', au: 'audible.com.au', in: 'audible.in', de: 'audible.de', fr: 'audible.fr', it: 'audible.it', es: 'audible.es', jp: 'audible.co.jp' };
 const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese', 'turkish'];
 let data = null;
@@ -18,8 +18,8 @@ export async function pageSettings(tab = 'general') {
   v.innerHTML = `
     <h1 class="page-title">${esc(t('settings.title'))}</h1>
     <nav class="tabs">${TABS.map((k) => `<a href="#/settings/${k}" class="${k === tab ? 'on' : ''}">${esc(t('settings.' + k))}</a>`).join('')}</nav>
-    <div class="settings-body">${({ general, abs, downloads, indexers, notifications, about })[tab]()}</div>`;
-  ({ general: bindGeneral, abs: bindAbs, downloads: bindDownloads, indexers: bindIndexers, notifications: bindNotifications, about: () => {} })[tab]();
+    <div class="settings-body">${({ general, abs, downloads, indexers, notifications, log: logTab, about })[tab]()}</div>`;
+  ({ general: bindGeneral, abs: bindAbs, downloads: bindDownloads, indexers: bindIndexers, notifications: bindNotifications, log: bindLog, about: () => {} })[tab]();
   // The genre list costs a full category-tree build on a cold start (~45 s), which a plain
   // installation would pay once a day for nothing. So it is only fetched when the field is used.
   // Delegated on the container (focusin bubbles, focus does not), so it survives a re-render and
@@ -498,4 +498,53 @@ function about() {
     <div>Audible</div><div>${esc(REGION_NAMES[data.general.region] || data.general.region)}</div>
     <div>${esc(t('settings.icons'))}</div><div>${ext('https://github.com/homarr-labs/dashboard-icons', 'dashboard-icons')} (Apache-2.0)</div>
   </div>`);
+}
+
+// ---------- Log ----------
+let logTimer = null;
+function logTab() {
+  return `<div class="panel log-panel">
+    <div class="log-tools">
+      <div class="chips" role="group">
+        <button type="button" class="chip on" data-level="">${esc(t('log.all'))}</button>
+        <button type="button" class="chip" data-level="problems">${esc(t('log.problems'))} <span data-problems>0</span></button>
+      </div>
+      <input type="search" data-log-q placeholder="${esc(t('log.search'))}" aria-label="${esc(t('log.search'))}">
+      <label class="mini-toggle"><input type="checkbox" data-log-live checked><span>${esc(t('log.live'))}</span></label>
+      <a class="btn btn-sm btn-ghost" data-log-dl href="/api/logs/download" download>${icon.download}${esc(t('log.download'))}</a>
+    </div>
+    <p class="muted" data-log-info></p>
+    <div class="log-list" data-log-list><div class="skel" style="height:200px"></div></div>
+  </div>`;
+}
+function bindLog() {
+  const root = document.querySelector('.log-panel');
+  let level = '';
+  let q = '';
+  const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const load = async () => {
+    if (!document.body.contains(root)) { clearInterval(logTimer); return; }
+    const params = new URLSearchParams({ level, q, limit: '500' });
+    try {
+      const d = await api('/api/logs?' + params);
+      root.querySelector('[data-problems]').textContent = d.problems;
+      root.querySelector('[data-log-info]').textContent = t('log.info', { n: d.matching, total: d.total });
+      root.querySelector('[data-log-dl]').href = '/api/logs/download?' + params;
+      root.querySelector('[data-log-list]').innerHTML = d.entries.length
+        ? d.entries.map((e) => `<div class="log-line log-${esc(e.level)}"><time>${esc(fmtTime(e.at))}</time><span class="log-lvl">${esc(t('log.level.' + e.level))}</span><span class="log-text">${esc(e.text)}</span></div>`).join('')
+        : `<p class="muted">${esc(t('log.none'))}</p>`;
+    } catch (err) { root.querySelector('[data-log-list]').innerHTML = `<div class="form-error">${esc(errText(err))}</div>`; }
+  };
+  root.querySelectorAll('[data-level]').forEach((b) => b.addEventListener('click', () => {
+    level = b.dataset.level;
+    root.querySelectorAll('[data-level]').forEach((x) => x.classList.toggle('on', x === b));
+    load();
+  }));
+  let typing = null;
+  root.querySelector('[data-log-q]').addEventListener('input', (e) => { clearTimeout(typing); typing = setTimeout(() => { q = e.target.value.trim(); load(); }, 300); });
+  const live = root.querySelector('[data-log-live]');
+  const schedule = () => { clearInterval(logTimer); if (live.checked) logTimer = setInterval(load, 5000); };
+  live.addEventListener('change', schedule);
+  schedule();
+  load();
 }

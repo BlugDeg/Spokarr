@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, state } from './store.mjs';
-import { cached, fetchJson, log, norm, realAuthors, stripHtml, UserError } from './util.mjs';
+import { cached, fetchJson, log, logWarn, norm, realAuthors, stripHtml, UserError } from './util.mjs';
 
 export const REGIONS = {
   us: { host: 'api.audible.com', abs: 'audible', lang: 'english' },
@@ -233,7 +233,7 @@ export async function categoryIndex() {
     });
   } catch (e) {
     if (disk) {
-      console.warn('[spokarr] category tree could not be refreshed, using snapshot of', new Date(disk.at).toISOString(), '-', e.message);
+      logWarn('Category tree could not be refreshed, using snapshot of', new Date(disk.at).toISOString(), '-', e.message);
       return disk.items;
     }
     throw e;
@@ -290,7 +290,7 @@ export async function browseGenre(genre, { q = '', sort = 'popular', limit = 150
     try {
       cat = await findGenre(genre);
     } catch (e) {
-      console.warn('[spokarr] category tree not reachable, searching by keyword:', e.message);
+      logWarn('Category tree not reachable, searching by keyword:', e.message);
     }
     if (!cat) return searchAudible({ keywords: q || genre, products_sort_by: 'Relevance', num_results: 50 }, { languageOnly: true });
     // Fetch more pages than needed: language and book type filtering drops many hits

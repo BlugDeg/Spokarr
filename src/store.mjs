@@ -1,7 +1,7 @@
 // Persistent state: settings, users, sessions and requests as JSON files in DATA_DIR
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { log, randomId, trimUrl } from './util.mjs';
+import { initLog, log, randomId, trimUrl } from './util.mjs';
 
 const env = process.env;
 export const DATA_DIR = env.DATA_DIR || '/data';
@@ -151,6 +151,7 @@ export const save = {
 
 export async function loadState() {
   await fs.mkdir(DATA_DIR, { recursive: true });
+  await initLog(DATA_DIR).catch((e) => log('Log file not available:', e.message));
   const seed = settingsFromEnv();
   const stored = await readJson('settings.json', null);
   state.settings = stored

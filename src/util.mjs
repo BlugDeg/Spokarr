@@ -1,5 +1,60 @@
 // Shared helpers
-export const log = (...a) => console.log(new Date().toISOString(), ...a);
+import fsp from 'node:fs/promises';
+import pathMod from 'node:path';
+
+// ---------- Log ----------
+// Every line goes to the console (docker logs) and into a buffer the admin sees under Settings → Log.
+// The buffer is kept in DATA_DIR/logs/spokarr.log, so it survives a restart. Keys and passwords in URLs
+// and headers are masked before anything is written.
+const LOG_MAX = 3000;
+const LOG_FILE_MAX = 2 * 1024 * 1024;
+export const logBuffer = [];
+let logFile = null;
+let logChain = Promise.resolve();
+const SECRET = /((?:api_?key|apikey|token|access_token|password|passwd|pass|secret|client_secret|nzbkey|webhook)=)[^&\s"']+/gi;
+const BEARER = /\b(bearer|basic)\s+[a-z0-9._~+/=-]{6,}/gi;
+const HOOK = /(discord(?:app)?\.com\/api\/webhooks\/\d+\/)[\w-]+/gi;
+const PROBLEM = /\b(fail(?:ed|s|ure)?|errors?|could not|cannot|not reachable|unreachable|refused|timed? ?out|denied|invalid|EXDEV|ENOENT|EACCES|ECONN\w*)\b/i;
+export const redact = (s) => String(s).replace(SECRET, '$1***').replace(BEARER, '$1 ***').replace(HOOK, '$1***');
+const fmt = (args) => args.map((x) => (x instanceof Error ? (x.stack || x.message) : x && typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' ');
+
+function record(level, args) {
+  const at = new Date().toISOString();
+  const text = redact(fmt(args));
+  const lvl = level || (PROBLEM.test(text) ? 'error' : 'info');
+  logBuffer.push({ at, level: lvl, text });
+  if (logBuffer.length > LOG_MAX) logBuffer.splice(0, logBuffer.length - LOG_MAX);
+  (lvl === 'info' ? console.log : console.error)(at, text);
+  if (logFile) {
+    const line = `${at} ${lvl} ${text.replace(/\n/g, '\\n')}\n`;
+    logChain = logChain.then(async () => {
+      const st = await fsp.stat(logFile).catch(() => null);
+      if (st && st.size > LOG_FILE_MAX) await fsp.rename(logFile, logFile + '.1').catch(() => {});
+      await fsp.appendFile(logFile, line, { mode: 0o600 });
+    }).catch(() => {});
+  }
+}
+export const log = (...a) => record(null, a);
+export const logWarn = (...a) => record('warn', a);
+export const logError = (...a) => record('error', a);
+
+/** Reads the last entries back from disk and keeps writing there */
+export async function initLog(dataDir) {
+  const dir = pathMod.join(dataDir, 'logs');
+  await fsp.mkdir(dir, { recursive: true });
+  const file = pathMod.join(dir, 'spokarr.log');
+  const old = [];
+  for (const f of [file + '.1', file]) {
+    const txt = await fsp.readFile(f, 'utf8').catch(() => '');
+    for (const l of txt.split('\n')) {
+      const m = l.match(/^(\S+) (info|warn|error) (.*)$/);
+      if (m) old.push({ at: m[1], level: m[2], text: m[3].replace(/\\n/g, '\n') });
+    }
+  }
+  logBuffer.unshift(...old.slice(-LOG_MAX));
+  if (logBuffer.length > LOG_MAX) logBuffer.splice(0, logBuffer.length - LOG_MAX);
+  logFile = file;
+}
 
 /** An error whose code is shown to the user (translated in the interface). */
 export class UserError extends Error {
