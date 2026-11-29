@@ -99,19 +99,21 @@ async function searchProwlarr(q) {
   })).filter((r) => r.link);
 }
 
-// Words that mark the language of a release name
+// Words that mark the language of a release name, including the ISO 639-2 codes trackers put in tags
+// ("[FRE / MP3]" on MyAnonamouse, #21). They are matched in lower case, so none may be an ordinary word.
 const LANG_TOKENS = {
-  german: ['german', 'deutsch', 'ger'],
+  german: ['german', 'deutsch', 'ger', 'deu'],
   english: ['english', 'eng'],
-  french: ['french', 'francais', 'truefrench', 'vf', 'vff', 'vfq', 'vf2'],
+  french: ['french', 'francais', 'truefrench', 'vf', 'vff', 'vfq', 'vf2', 'fre', 'fra'],
   italian: ['italian', 'italiano', 'ita'],
   spanish: ['spanish', 'espanol', 'spa', 'castellano'],
   japanese: ['japanese', 'jap', 'jpn'],
   turkish: ['turkish', 'turkce', 'tur'],
+  dutch: ['dutch', 'nederlands', 'dut', 'nld'],
 };
 // Short codes count only in capitals ("22.11.63.Stephen.King.FR"): in lower case they are common words
 // ("de", "es", "it")
-const LANG_CODES = { german: ['DE'], english: ['EN'], french: ['FR'], italian: ['IT'], spanish: ['ES'], japanese: ['JP'], turkish: ['TR'] };
+const LANG_CODES = { german: ['DE'], english: ['EN'], french: ['FR'], italian: ['IT'], spanish: ['ES'], japanese: ['JP'], turkish: ['TR'], dutch: ['NL'] };
 // Typical words of an English release name ("11/22/63: A Novel (Unabridged) By Stephen King")
 const ENGLISH_WORDS = /\b(the|and|of|by|novel|unabridged|abridged|narrated)\b/;
 // Words that do not make a title distinctive (articles, "and", "of" …)
