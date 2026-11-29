@@ -119,7 +119,7 @@ function render(b) {
         ${b.categories?.length ? row(t('book.genre'), genreLinks(b.categories)) : ''}
         ${row(t('book.publisher'), esc(b.publisher))}
         ${b.rating ? row(t('book.rating'), '★ ' + b.rating.toFixed(1)) : ''}
-        ${b.manual ? row(t('manual.source'), esc(t(b.requireNarrator ? 'manual.sourceNarrator' : 'manual.sourceText'))) : row('ASIN', esc(b.asin))}
+        ${b.manual ? row(t('manual.source'), esc(t(b.requireNarrator ? 'manual.sourceNarrator' : 'manual.sourceText'))) : row('ASIN', session.status?.audibleWeb ? `<a href="${esc(session.status.audibleWeb)}/pd/${encodeURIComponent(b.asin)}" target="_blank" rel="noopener">${esc(b.asin)}</a>` : esc(b.asin))}
       </div>
     </div>
   </div>`;

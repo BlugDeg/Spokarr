@@ -17,6 +17,13 @@ export const norm = (s) => GERMAN_TRANSLIT(String(s || '')).normalize('NFKD').re
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 // Edition notes that never appear in release names ("Narrated by …", "Gesprochen von …", "(Unabridged)")
 const EDITION_SUFFIX = /\s*[-–:|]\s*(narrated|read by|unabridged|abridged|dramati[sz]ed|gesprochen|gelesen|ungekürzt|gekürzt|die ungekürzte|das hörspiel|hörspiel|hörbuch|lu par|letto da|narrado).*$/i;
+// Audible lists translators and preface writers among the authors ("Nadine Gassie — Translator")
+const ROLE_SUFFIX = /\s+[—–-]\s+(translator|traducteur|traductrice|traduction|übersetzer|übersetzerin|übersetzung|traduttore|traduttrice|traductor|traductora|foreword|afterword|introduction|préface|vorwort|nachwort)\s*$/i;
+/** Only the real authors; when the list holds nothing else, it is kept as it is */
+export const realAuthors = (list) => {
+  const a = (list || []).filter((x) => !ROLE_SUFFIX.test(String(x)));
+  return a.length ? a : (list || []);
+};
 export const cleanTitle = (t) => String(t || '').replace(EDITION_SUFFIX, '').replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').replace(/\s+/g, ' ').trim();
 // ABS stores several authors as one string ("A, B"), Audible returns one entry per author – so only
 // the first name is compared, otherwise a book written by two people never matches.

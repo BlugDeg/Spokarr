@@ -103,20 +103,30 @@ async function searchProwlarr(q) {
 const LANG_TOKENS = {
   german: ['german', 'deutsch', 'ger'],
   english: ['english', 'eng'],
-  french: ['french', 'francais', 'truefrench', 'vf'],
+  french: ['french', 'francais', 'truefrench', 'vf', 'vff', 'vfq', 'vf2'],
   italian: ['italian', 'italiano', 'ita'],
   spanish: ['spanish', 'espanol', 'spa', 'castellano'],
   japanese: ['japanese', 'jap', 'jpn'],
+  turkish: ['turkish', 'turkce', 'tur'],
 };
-const ENGLISH_STOPWORDS = /\b(the|and|of)\b/;
+// Short codes count only in capitals ("22.11.63.Stephen.King.FR"): in lower case they are common words
+// ("de", "es", "it")
+const LANG_CODES = { german: ['DE'], english: ['EN'], french: ['FR'], italian: ['IT'], spanish: ['ES'], japanese: ['JP'], turkish: ['TR'] };
+// Typical words of an English release name ("11/22/63: A Novel (Unabridged) By Stephen King")
+const ENGLISH_WORDS = /\b(the|and|of|by|novel|unabridged|abridged|narrated)\b/;
 // Words that do not make a title distinctive (articles, "and", "of" …)
 const STOPWORDS = new Set(['the', 'a', 'an', 'and', 'of', 'to', 'in', 'on', 'der', 'die', 'das', 'und', 'ein', 'eine', 'von', 'im', 'le', 'la', 'les', 'el', 'il']);
+
+const plain = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 export function scoreRelease(book, rel) {
   const n = norm(rel.title);
   const words = new Set(n.split(' '));
   const titleWords = norm(cleanTitle(book.title)).split(' ').filter((w) => w.length > 1);
-  const hit = titleWords.filter((w) => words.has(w)).length / Math.max(1, titleWords.length);
+  // "Kürk" is "kuerk" after the German transliteration, but most release names write "Kurk"
+  const plainWords = plain(cleanTitle(book.title)).split(' ').filter((w) => w.length > 1);
+  const alt = plainWords.length === titleWords.length ? plainWords : titleWords;
+  const hit = titleWords.filter((w, i) => words.has(w) || words.has(alt[i])).length / Math.max(1, titleWords.length);
   const minus = [];
   const plus = [];
   let s = Math.round(hit * 60);
@@ -141,8 +151,12 @@ export function scoreRelease(book, rel) {
 
   // Language: bonus when the release names the book's language, penalty when it names another one
   const bookLang = book.language || contentLanguage();
-  const named = Object.entries(LANG_TOKENS).filter(([, toks]) => toks.some((t) => words.has(t))).map(([l]) => l);
-  const looksEnglish = named.includes('english') || (!named.length && ENGLISH_STOPWORDS.test(n));
+  // words of the book's own title prove nothing ("It" by Stephen King, "The …" in an English title)
+  const own = new Set(norm(book.title).split(' '));
+  const rawWords = new Set(String(rel.title || '').split(/[^A-Za-z0-9]+/).filter((w) => !own.has(w.toLowerCase())));
+  const named = Object.keys(LANG_TOKENS).filter((l) => LANG_TOKENS[l].some((t) => words.has(t) && !own.has(t)) || (LANG_CODES[l] || []).some((c) => rawWords.has(c)));
+  const rest = n.split(' ').filter((w) => !own.has(w)).join(' ');
+  const looksEnglish = named.includes('english') || (!named.length && ENGLISH_WORDS.test(rest));
   if (named.includes(bookLang)) { s += 10; plus.push('language'); }
   else if ((bookLang !== 'english' && looksEnglish) || named.some((l) => l !== bookLang)) { s -= 50; minus.push('wrong_language'); }
 

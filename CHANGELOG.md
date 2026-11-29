@@ -3,6 +3,29 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.1] – 2026-11-29
+
+### Added
+- **SSO auto-launch** (Settings → Audiobookshelf → Single sign-on): signed-out visitors go straight to
+  the provider. `?autoLaunch=0` shows the login page with the password form, as in Audiobookshelf. No
+  redirect after signing out or after a failed attempt (#10).
+- The ASIN on the book page links to the book on the configured Audible store (#14).
+- **Turkish** as content language and in release scoring (`Turkish`, `Türkçe`, `TR`).
+
+### Fixed
+- Releases with a single folder inside ("_", "[M4B] Author - Title") were imported one level too deep,
+  so Audiobookshelf missed `metadata.json` and the cover. That folder's content now moves up (#16).
+- Books Audiobookshelf had not scanned within two minutes are looked for again every 10 minutes for a
+  day, so the ABS match, chapters and the "Requested by" tag still happen (#16).
+- Language detection: capital short codes (`FR`, `DE`, `ES`, `IT`, `EN`, `JP`, `TR`) and `VFF`/`VFQ`
+  count as language tags; English names like "A Novel (Unabridged) By …" are recognised as English for
+  books in other languages. Words of the book's own title no longer count ("It") (#16).
+- Translators and preface writers from Audible ("… — Translator") are no longer listed as authors (#16).
+- Title words with accents match release names without them ("Kürk" ↔ "Kurk").
+- Chaptarr: a title that only adds a subtitle or an alternate title is accepted ("Start with Why: How
+  Great Leaders …", "The Hobbit, or There and Back Again") (#17, #18 by @johnkattenhorn).
+- An SSO error on the login page no longer shows empty brackets.
+
 ## [0.13.0] – 2026-11-27
 
 ### Added

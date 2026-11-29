@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, state } from './store.mjs';
-import { cached, fetchJson, log, norm, stripHtml, UserError } from './util.mjs';
+import { cached, fetchJson, log, norm, realAuthors, stripHtml, UserError } from './util.mjs';
 
 export const REGIONS = {
   us: { host: 'api.audible.com', abs: 'audible', lang: 'english' },
@@ -86,7 +86,7 @@ export function mapProduct(p) {
     asin: p.asin,
     title: p.title || '',
     subtitle: p.subtitle || '',
-    authors: (p.authors || []).map((a) => a.name),
+    authors: realAuthors((p.authors || []).map((a) => a.name)),
     narrators: (p.narrators || []).map((a) => a.name),
     minutes: p.runtime_length_min || 0,
     abridged: p.format_type === 'abridged',

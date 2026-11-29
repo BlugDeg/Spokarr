@@ -120,6 +120,7 @@ function settingsFromEnv() {
       label: env.OIDC_BUTTON_LABEL || 'SSO',
       usernameClaim: env.OIDC_USERNAME_CLAIM || 'preferred_username',
       hidePassword: false,
+      autoLaunch: false,
     },
     prowlarr: {
       enabled: !!env.PROWLARR_URL,

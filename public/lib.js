@@ -77,7 +77,7 @@ export const since = (d) => {
 };
 
 // Audible reports languages as English words ("german"); show them in the interface language
-const LANG_CODES = { english: 'en', german: 'de', french: 'fr', italian: 'it', spanish: 'es', japanese: 'ja', dutch: 'nl', portuguese: 'pt', polish: 'pl', swedish: 'sv', danish: 'da', norwegian: 'no', finnish: 'fi', russian: 'ru', chinese: 'zh', hindi: 'hi' };
+const LANG_CODES = { english: 'en', german: 'de', french: 'fr', italian: 'it', spanish: 'es', japanese: 'ja', dutch: 'nl', portuguese: 'pt', polish: 'pl', swedish: 'sv', danish: 'da', norwegian: 'no', finnish: 'fi', russian: 'ru', chinese: 'zh', hindi: 'hi', turkish: 'tr' };
 export const languageName = (l) => {
   const code = LANG_CODES[String(l || '').toLowerCase()];
   if (!code) return l;

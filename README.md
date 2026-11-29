@@ -283,6 +283,11 @@ Audiobookshelf accounts stay the source of truth.
 The first setup still needs the password sign-in of an Audiobookshelf admin (Spokarr creates its API key
 with it). After that the password form can be hidden behind a link on the login page.
 
+With *Go straight to the provider* on, signed-out visitors skip the login page and land at the provider
+(not right after signing out, and not after a failed attempt, so there is no redirect loop). Add
+`?autoLaunch=0` to the address – as in Audiobookshelf – to reach the password form, for example when the
+provider is down: `https://spokarr.example.com/?autoLaunch=0`.
+
 ## Configuration
 
 Everything is configured in the web interface and stored in `data/settings.json`.

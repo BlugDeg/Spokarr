@@ -53,6 +53,8 @@ function renderUserChip() {
 
 async function signOut() {
   await post('/api/auth/logout').catch(() => {});
+  // no automatic SSO redirect on the login page that follows
+  try { sessionStorage.setItem('spokarr_signed_out', '1'); } catch { /* private mode */ }
   session.user = null;
   start();
 }

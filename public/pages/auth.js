@@ -18,16 +18,24 @@ export function renderLogin(root, onDone) {
   if (needsAbs) return renderSetupAbs(root, onDone);
   // Single sign-on (set up by an admin) and an error the provider sent back with the browser
   const sso = setup ? null : session.status?.sso;
-  const ssoErr = new URLSearchParams(location.search).get('sso_error');
+  const query = new URLSearchParams(location.search);
+  const ssoErr = query.get('sso_error');
   if (ssoErr) history.replaceState(null, '', location.pathname + location.hash);
+  // ?autoLaunch=0 (as in Audiobookshelf) skips the redirect and shows the password form
+  const bypass = query.get('autoLaunch') === '0';
+  let signedOut = false;
+  try { signedOut = sessionStorage.getItem('spokarr_signed_out') === '1'; sessionStorage.removeItem('spokarr_signed_out'); } catch { /* private mode */ }
+  // Straight to the provider – but not after an error (no redirect loop) or right after signing out
+  if (sso?.autoLaunch && !ssoErr && !bypass && !signedOut) { location.href = '/api/auth/oidc/start'; return; }
+  const hidePw = sso?.hidePassword && !bypass;
   root.innerHTML = shell(`
     ${setup ? `<h1>${esc(t('setup.title'))}</h1><div class="steps"><span class="step done">1</span><span class="step on">2</span></div>
       <h2>${esc(t('setup.step2'))}</h2><p class="muted">${esc(t('setup.step2Text'))}</p>`
     : `<h1>${esc(t('login.title'))}</h1><p class="muted">${esc(t('login.subtitle'))}</p>`}
     ${sso ? `<a class="btn btn-primary btn-block sso-btn" href="/api/auth/oidc/start">${icon.key}${esc(t('login.sso', { label: sso.label }))}</a>
-      ${ssoErr ? `<div class="form-error">${esc(/^[a-z_]+$/.test(ssoErr) && t('err.' + ssoErr) !== 'err.' + ssoErr ? t('err.' + ssoErr) : t('err.oidc_failed'))}</div>` : ''}
-      ${sso.hidePassword ? `<button class="btn btn-link" type="button" id="showPassword">${esc(t('login.withPassword'))}</button>` : `<div class="or"><span>${esc(t('login.or'))}</span></div>`}` : ''}
-    <form id="loginForm" class="form" ${sso?.hidePassword ? 'hidden' : ''}>
+      ${ssoErr ? `<div class="form-error">${esc(/^[a-z_]+$/.test(ssoErr) && t('err.' + ssoErr) !== 'err.' + ssoErr ? t('err.' + ssoErr) : t('err.oidc_failed')).replace(/\s*\(\)/, '')}</div>` : ''}
+      ${hidePw ? `<button class="btn btn-link" type="button" id="showPassword">${esc(t('login.withPassword'))}</button>` : `<div class="or"><span>${esc(t('login.or'))}</span></div>`}` : ''}
+    <form id="loginForm" class="form" ${hidePw ? 'hidden' : ''}>
       <label class="field"><span>${esc(t('login.username'))}</span><input name="username" autocomplete="username" required ${sso ? '' : 'autofocus'}></label>
       <label class="field"><span>${esc(t('login.password'))}</span><input name="password" type="password" autocomplete="current-password" required></label>
       <div class="form-error" id="loginError" hidden></div>

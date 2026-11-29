@@ -5,7 +5,7 @@ import { session } from '../session.js';
 
 const TABS = ['general', 'abs', 'downloads', 'indexers', 'notifications', 'about'];
 const REGION_NAMES = { us: 'audible.com (US)', uk: 'audible.co.uk', ca: 'audible.ca', au: 'audible.com.au', in: 'audible.in', de: 'audible.de', fr: 'audible.fr', it: 'audible.it', es: 'audible.es', jp: 'audible.co.jp' };
-const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese'];
+const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese', 'turkish'];
 let data = null;
 let libraries = null;
 let genres = null;
@@ -167,6 +167,7 @@ function sso() {
       </div>
       <label class="field"><span>${esc(t('sso.redirect'))}</span><div class="copy-row"><input readonly value="${esc(ssoRedirect())}" data-redirect><button type="button" class="icon-btn" data-copy title="${esc(t('sso.copy'))}" aria-label="${esc(t('sso.copy'))}">${icon.copy}</button></div><small>${esc(t('sso.redirectHint'))}</small></label>
       ${toggle('hidePassword', !!o.hidePassword, t('sso.hidePassword'), t('sso.hidePasswordHint'))}
+      ${toggle('autoLaunch', !!o.autoLaunch, t('sso.autoLaunch'), t('sso.autoLaunchHint'))}
       ${testFoot()}`)}
     <div class="save-bar"><button class="btn btn-primary" type="submit">${esc(t('settings.save'))}</button></div>
   </form>`;
@@ -177,7 +178,7 @@ function bindSso() {
   bindCollapse(f);
   const values = () => ({
     enabled: f.enabled.checked, issuer: f.issuer.value, clientId: f.clientId.value, clientSecret: f.clientSecret.value,
-    label: f.label.value, usernameClaim: f.usernameClaim.value, hidePassword: f.hidePassword.checked,
+    label: f.label.value, usernameClaim: f.usernameClaim.value, hidePassword: f.hidePassword.checked, autoLaunch: f.autoLaunch.checked,
   });
   f.querySelector('[data-copy]').addEventListener('click', () => copyText(f.querySelector('[data-redirect]').value));
   f.querySelector('[data-test]').addEventListener('click', (e) => busy(e.currentTarget, async () => {

@@ -112,6 +112,7 @@ function applySettings(body) {
       label: o.label !== undefined ? String(o.label).trim().slice(0, 40) || 'SSO' : s.oidc.label,
       usernameClaim: o.usernameClaim !== undefined ? String(o.usernameClaim).trim() || 'preferred_username' : s.oidc.usernameClaim,
       hidePassword: o.hidePassword !== undefined ? bool(o.hidePassword) : s.oidc.hidePassword,
+      autoLaunch: o.autoLaunch !== undefined ? bool(o.autoLaunch) : !!s.oidc.autoLaunch,
     };
     if (next.enabled && (!next.issuer || !next.clientId)) throw new UserError('oidc_incomplete');
     s.oidc = next;
@@ -269,11 +270,12 @@ route('GET', '/api/status', PUBLIC_ROUTE, ({ user }) => ({
   setupRequired: setupRequired(),
   absConfigured: !!state.settings.abs.url,
   absUrl: state.settings.abs.publicUrl || state.settings.abs.url,
+  audibleWeb: 'https://' + (REGIONS[state.settings.general.region] || REGIONS.us).host.replace(/^api\./, 'www.'),
   user: publicUser(user),
   // Only admins can update the container, so only they see the hint
   update: user?.role === 'admin' ? availableUpdate() : null,
   // Single sign-on button on the login page – only once Spokarr is set up
-  sso: oidcEnabled() && !setupRequired() ? { label: state.settings.oidc.label || 'SSO', hidePassword: !!state.settings.oidc.hidePassword } : null,
+  sso: oidcEnabled() && !setupRequired() ? { label: state.settings.oidc.label || 'SSO', hidePassword: !!state.settings.oidc.hidePassword, autoLaunch: !!state.settings.oidc.autoLaunch } : null,
 }));
 route('POST', '/api/setup/abs', PUBLIC_ROUTE, async ({ body }) => {
   if (!setupRequired()) throw new UserError('forbidden', {}, 403);

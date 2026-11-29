@@ -9,7 +9,7 @@ import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload }
 import { chaptarrEnabled, chaptarrSearchAgain, sendToChaptarr } from './chaptarr.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, firstAuthor, log, norm, randomId, safeName, uncache, UserError } from './util.mjs';
+import { cleanTitle, firstAuthor, log, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -261,9 +261,27 @@ async function removeSource(p) {
   }
 }
 
+/**
+ * Many releases wrap the book in one more folder ("_", "[M4B] Author - Title"). Audiobookshelf would
+ * take that inner folder as the item and miss metadata.json and the cover, so its content moves up.
+ */
+export async function flattenSingleFolder(dest) {
+  for (let depth = 0; depth < 3; depth++) {
+    const entries = (await fs.readdir(dest, { withFileTypes: true })).filter((e) => !JUNK.test(e.name) && !e.name.startsWith('.'));
+    if (entries.length !== 1 || !entries[0].isDirectory()) return;
+    // a temporary name first: the inner folder may hold an entry with its own name
+    const inner = path.join(dest, `.spokarr-flatten-${Date.now()}`);
+    await fs.rename(path.join(dest, entries[0].name), inner);
+    for (const f of await fs.readdir(inner)) await fs.rename(path.join(inner, f), path.join(dest, f));
+    await fs.rm(inner, { recursive: true, force: true });
+    log('Flattened folder', entries[0].name);
+  }
+}
+
 async function importDownload(req, storage, keepSource) {
   const book = req.book;
-  const author = safeName(book.authors[0] || 'Unknown');
+  const authors = realAuthors(book.authors);
+  const author = safeName(authors[0] || 'Unknown');
   const title = safeName(cleanTitle(book.title));
   let dest = path.join(LIBRARY_DIR, author, title);
   for (let i = 2; fss.existsSync(dest); i++) dest = path.join(LIBRARY_DIR, author, `${title} (${i})`);
@@ -289,9 +307,10 @@ async function importDownload(req, storage, keepSource) {
       if (JUNK.test(f)) await fs.rm(path.join(dest, f), { force: true });
     }
   }
+  await flattenSingleFolder(dest);
   // Audiobookshelf metadata file, read on scan
   const meta = {
-    title: cleanTitle(book.title), subtitle: book.subtitle || null, authors: book.authors, narrators: book.narrators,
+    title: cleanTitle(book.title), subtitle: book.subtitle || null, authors, narrators: book.narrators,
     series: book.series.map((s) => (s.seq ? `${s.title} #${s.seq}` : s.title)), genres: book.genres,
     publishedYear: (book.release || '').slice(0, 4) || null, publisher: book.publisher || null,
     description: book.summary || null, asin: book.manual ? null : book.asin, language: book.language || null,
@@ -308,11 +327,11 @@ async function importDownload(req, storage, keepSource) {
   log('Imported', dest);
 }
 
-async function linkInAbs(req) {
+async function linkInAbs(req, tries = 24) {
   if (!absEnabled()) return true;
   await absScan();
   const absPath = path.join(state.settings.abs.libraryMount || LIBRARY_DIR, path.relative(LIBRARY_DIR, req.path));
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < tries; i++) {
     await new Promise((r) => setTimeout(r, 5000));
     uncache('abs:items');
     const items = await absItems();
@@ -338,6 +357,29 @@ async function linkInAbs(req) {
   return false;
 }
 
+/**
+ * A book Audiobookshelf had not scanned within two minutes is looked for again every 10 minutes for a
+ * day, so the ABS match, the chapters and the "Requested by" tag still happen after a slow scan.
+ */
+async function retryUnlinked() {
+  const now = Date.now();
+  for (const req of state.requests) {
+    if (req.status !== 'available' || req.absId || !req.path || req.message?.code !== 'not_scanned_yet') continue;
+    const since = Date.parse(req.updatedAt || '') || now;
+    if (now - since > 24 * 3600e3) continue;
+    if (req.linkRetryAt && now - req.linkRetryAt < 10 * 60e3) continue;
+    req.linkRetryAt = now;
+    try {
+      if (await linkInAbs(req, 2)) {
+        req.message = null;
+        delete req.linkRetryAt;
+        log('Linked in Audiobookshelf after a later scan:', req.book.title);
+        await save.requests();
+      }
+    } catch (e) { log('ABS link retry failed:', req.book.title, e.message); }
+  }
+}
+
 let polling = false;
 export async function poll() {
   if (polling) return;
@@ -347,6 +389,7 @@ export async function poll() {
       // requests from 0.2.x only knew SABnzbd
       if (req.status === 'downloading' && req.nzo && !req.download) req.download = { client: 'sab', ref: req.nzo };
     }
+    await retryUnlinked();
     const active = state.requests.filter((r) => r.status === 'downloading' && r.download);
     if (!active.length) return;
     for (const req of active) {

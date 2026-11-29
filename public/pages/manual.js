@@ -2,7 +2,7 @@
 import { t } from '../i18n.js';
 import { busy, errText, esc, icon, languageName, modal, msgText, post, releaseRows, spinner, toast } from '../lib.js';
 
-const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese', 'dutch'];
+const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese', 'dutch', 'turkish'];
 
 export function openManualRequest(prefill = {}) {
   const m = modal(t('manual.title'), `
