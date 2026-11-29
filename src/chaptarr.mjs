@@ -57,11 +57,12 @@ const words = (s) => [...new Set(norm(cleanTitle(s).replace(SERIES_SUFFIX, '')).
 // Collections and companion books carry the title as well – they are never the requested book
 const NOT_THE_BOOK = /\b(collection|box ?set|boxed set|books? \d+ ?[-–] ?\d+|omnibus|workbook|study guide|summary|sammelband|gesamtausgabe)\b/i;
 
-// True when `candTitle` is `title` followed by a subtitle (": …" or " – …")
+// True when `candTitle` is `title` followed by a subtitle (": …" or " – …") or an alternate title
+// (", or …": "The Hobbit, or There and Back Again")
 function isTitleWithSubtitle(title, candTitle) {
   const want = cleanTitle(title).toLowerCase();
   const have = cleanTitle(candTitle).toLowerCase();
-  return !!want && have.startsWith(want) && /^(\s*[:–—]|\s+-\s)/.test(have.slice(want.length));
+  return !!want && have.startsWith(want) && /^(\s*[:–—]|\s+-\s|,\s+or\s)/.test(have.slice(want.length));
 }
 
 /**
