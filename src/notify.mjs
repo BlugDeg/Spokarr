@@ -2,7 +2,7 @@
 import { state } from './store.mjs';
 import { log, trimUrl, UserError } from './util.mjs';
 
-export const EVENTS = ['pending', 'approved', 'available', 'declined', 'failed', 'stalled'];
+export const EVENTS = ['pending', 'approved', 'available', 'declined', 'failed', 'stalled', 'new_book'];
 
 // Message texts per notification language; {title} is the book, {user} the person who requested it
 const TEXT = {
@@ -13,6 +13,7 @@ const TEXT = {
     declined: ['Request declined', 'The request for “{title}” by {user} was declined.'],
     failed: ['Request failed', 'No download for “{title}”: {reason}'],
     stalled: ['Download stalled', '“{title}” has not made progress for {hours} h.'],
+    new_book: ['New book', 'New from {name}: “{title}” (followed by {user}).'],
     test: ['Spokarr test', 'Notifications are working.'],
     requestedBy: 'Requested by', narrator: 'Narrator', open: 'Open in Spokarr',
     reasons: { not_found: 'no matching release found', download_failed: 'download failed', import_failed: 'import failed' },
@@ -24,13 +25,14 @@ const TEXT = {
     declined: ['Anfrage abgelehnt', 'Die Anfrage von {user} für «{title}» wurde abgelehnt.'],
     failed: ['Anfrage fehlgeschlagen', 'Kein Download für «{title}»: {reason}'],
     stalled: ['Download hängt', '«{title}» macht seit {hours} Std. keinen Fortschritt.'],
+    new_book: ['Neues Buch', 'Neu von {name}: «{title}» (gefolgt von {user}).'],
     test: ['Spokarr-Test', 'Benachrichtigungen funktionieren.'],
     requestedBy: 'Angefragt von', narrator: 'Sprecher', open: 'In Spokarr öffnen',
     reasons: { not_found: 'kein passendes Release gefunden', download_failed: 'Download fehlgeschlagen', import_failed: 'Einsortieren fehlgeschlagen' },
   },
 };
-const COLORS = { pending: 0xf59e0b, approved: 0x6366f1, available: 0x22c55e, declined: 0x64748b, failed: 0xef4444, stalled: 0xf97316, test: 0x8b5cf6 };
-const NTFY_TAGS = { pending: 'hourglass', approved: 'arrow_down', available: 'headphones', declined: 'no_entry', failed: 'warning', stalled: 'snail', test: 'white_check_mark' };
+const COLORS = { pending: 0xf59e0b, approved: 0x6366f1, available: 0x22c55e, declined: 0x64748b, failed: 0xef4444, stalled: 0xf97316, new_book: 0x0ea5e9, test: 0x8b5cf6 };
+const NTFY_TAGS = { pending: 'hourglass', approved: 'arrow_down', available: 'headphones', declined: 'no_entry', failed: 'warning', stalled: 'snail', new_book: 'sparkles', test: 'white_check_mark' };
 
 function compose(event, info) {
   const lang = TEXT[state.settings.general.notifyLanguage] ? state.settings.general.notifyLanguage : 'en';

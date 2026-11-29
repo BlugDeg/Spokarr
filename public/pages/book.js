@@ -1,7 +1,7 @@
 // Book detail page
 import { t } from '../i18n.js';
 import {
-  api, avatar, badge, busy, coverOf, date, releaseRows, duration, errText, esc, icon, languageName, msgText, post, since, size, spinner, toast, view, year,
+  api, avatar, badge, busy, coverOf, date, releaseRows, duration, errText, esc, icon, languageName, msgText, post, since, size, spinner, toast, view, when, year,
 } from '../lib.js';
 import { can, session } from '../session.js';
 
@@ -77,7 +77,7 @@ function render(b) {
   const progress = st?.state === 'downloading'
     ? `<div class="progress"><i style="width:${Math.max(2, st.progress || 0)}%"></i></div><div class="facts" style="margin-top:8px"><span>${Math.round(st.progress || 0)} %${req?.eta ? ' · ' + esc(t('book.left', { t: req.eta })) : ''}</span></div>`
     : '';
-  const message = req?.message && st?.state !== 'available' ? `<div class="facts note">${esc(msgText(req.message))}</div>` : '';
+  const message = req?.message && st?.state !== 'available' ? `<div class="facts note">${esc(msgText(req.message))}${req.nextSearch && req.message?.code !== 'not_released' ? ` ${esc(t('req.nextSearch', { t: when(req.nextSearch) }))}` : ''}</div>` : '';
   const chosen = req?.chosen ? `<div class="facts note">${esc(t('manual.chosen'))}: <b>${esc(req.chosen.title)}</b> · ${size(req.chosen.size)} · ${esc(req.chosen.indexer)}</div>` : '';
   const requester = req?.requestedBy && st?.state !== 'available'
     ? `<div class="facts requester">${avatar(req.requestedBy.username, 'sm')}<span>${esc(t('book.requestedBy', { name: req.requestedBy.username }))} · ${esc(since(req.createdAt))}</span></div>` : '';

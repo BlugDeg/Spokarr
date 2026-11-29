@@ -4,6 +4,7 @@ import { api, avatar, empty, errText, esc, icon, langSwitch, post, toast, view }
 import { renderInvite, renderLogin } from './pages/auth.js';
 import { pageBook, stopBook } from './pages/book.js';
 import { pageDiscover, pageList, pageRow, pageSearch } from './pages/catalog.js';
+import { pageLists } from './pages/lists.js';
 import { pageRequests, stopRequests } from './pages/requests.js';
 import { pageSettings } from './pages/settings.js';
 import { pageUsers } from './pages/users.js';
@@ -66,6 +67,7 @@ function moreMenu() {
   back.innerHTML = `<div class="sheet">
     <div class="sheet-user">${avatar(u.username, 'lg')}<div><b>${esc(u.username)}</b><small>${esc(u.owner ? t('users.role.owner') : t('users.role.' + u.role))}</small></div></div>
     ${session.config.absUrl ? `<a href="${esc(session.config.absUrl)}" target="_blank" rel="noopener">${icon.play}${esc(t('nav.audiobookshelf'))}</a>` : ''}
+    <a href="#/lists">${icon.list}${esc(t('nav.lists'))}</a>
     ${isAdmin() ? `<a href="#/users">${icon.book}${esc(t('nav.users'))}</a><a href="#/settings">${icon.edit}${esc(t('nav.settings'))}</a>` : ''}
     <div class="sheet-lang"><span>${esc(t('lang.label'))}</span><div class="lang-switch" role="group" aria-label="Language">${langSwitch()}</div></div>
     <button id="sheetLogout">${icon.logout}${esc(t('nav.signOut'))}</button>
@@ -109,6 +111,7 @@ async function route() {
     else if ((m = h.match(/^\/book\/([A-Z0-9]{10})$/))) { setActive(''); await pageBook(m[1]); }
     else if (h.startsWith('/invite/')) { toastSignedIn(); location.hash = '#/'; }
     else if (h === '/requests') { setActive('requests'); await pageRequests(); }
+    else if (h === '/lists') { setActive('lists'); await pageLists(); }
     else if (h === '/users' && isAdmin()) { setActive('users'); await pageUsers(); }
     else if ((m = h.match(/^\/settings(?:\/(\w+))?$/)) && isAdmin()) { setActive('settings'); await pageSettings(m[1]); }
     else location.hash = '#/';

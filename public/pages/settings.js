@@ -100,7 +100,8 @@ function general() {
     ${section(t('settings.abs'), toggle('tagRequester', g.tagRequester, t('settings.tagRequester'), t('settings.tagRequesterHint')))}
     ${section(t('settings.app'), `
       <div class="grid-2">${field(t('settings.appUrl'), text('appUrl', g.appUrl, 'type="url" placeholder="https://spokarr.example.com"'), t('settings.appUrlHint'))}
-      ${field(t('settings.stallHours'), text('stallHours', g.stallHours ?? 6, 'type="number" min="1" max="168"'), t('settings.stallHoursHint'))}</div>
+      ${field(t('settings.stallHours'), text('stallHours', g.stallHours ?? 6, 'type="number" min="1" max="168"'), t('settings.stallHoursHint'))}
+      ${field(t('settings.retryHours'), text('retryHours', g.retryHours ?? 12, 'type="number" min="0" max="720"'), t('settings.retryHoursHint'))}</div>
       ${toggle('updateCheck', g.updateCheck !== false, t('settings.updateCheck'), t('settings.updateCheckHint'))}`)}
     ${saveBar()}
   </form>`;
@@ -121,7 +122,7 @@ function bindGeneral() {
       try {
         await save({ general: {
           region: f.region.value, contentLanguage: f.contentLanguage.value, tagRequester: f.tagRequester.checked,
-          appUrl: f.appUrl.value, stallHours: Number(f.stallHours.value), updateCheck: f.updateCheck.checked, requireAuthor: f.requireAuthor.checked,
+          appUrl: f.appUrl.value, stallHours: Number(f.stallHours.value), retryHours: Number(f.retryHours.value), updateCheck: f.updateCheck.checked, requireAuthor: f.requireAuthor.checked,
           discoverRows: [...rows.querySelectorAll('.row-edit')].map((r) => Object.fromEntries([...r.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value]))),
           discoverGenres: String(f.discoverGenres.value || '').split(',').map((x) => x.trim()).filter(Boolean),
           hiddenGenres: String(f.hiddenGenres.value || '').split(',').map((x) => x.trim()).filter(Boolean),

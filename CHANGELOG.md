@@ -3,7 +3,21 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.13.1] – 2026-11-29
+## [0.14.0] – 2026-11-29
+
+### Added
+- **Set and forget** (#15):
+  - **Searching again**: approved requests without a good release are searched again every 12 hours
+    (*Settings → General*, 0 = off), a few at a time. Pre-orders are not searched before their release
+    date. The requests list shows when the next search is due.
+  - **Follow authors and series** from their page. Spokarr checks twice a day; new books show up in a row
+    at the top of Discover, or are requested automatically (through the person's normal approval). New
+    notification event *New book*.
+  - **Reading lists** on the new page *My lists*: Hardcover “Want to Read” (API token, synced every
+    6 hours) and a Goodreads library export (CSV, “to-read” shelf – Goodreads ended its shelf RSS feeds).
+    Entries are matched to Audible by title and author, shown on Discover and, if wanted, requested five
+    at a time.
+
 
 ### Added
 - **SSO auto-launch** (Settings → Audiobookshelf → Single sign-on): signed-out visitors go straight to

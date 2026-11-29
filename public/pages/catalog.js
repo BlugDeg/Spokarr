@@ -1,6 +1,6 @@
 // Discover and search
 import { t } from '../i18n.js';
-import { api, card, empty, errText, esc, icon, skeletonRow, view } from '../lib.js';
+import { api, busy, card, del, empty, errText, esc, icon, post, skeletonRow, toast, view } from '../lib.js';
 import { manualHint, openManualRequest } from './manual.js';
 import { can } from '../session.js';
 
@@ -31,12 +31,19 @@ const chipBar = (genres, active = '') => (genres && genres.length ? `
 export async function pageDiscover(sort = '') {
   const v = view();
   v.innerHTML = [t('row.popular'), t('row.new')].map(skeletonRow).join('');
-  const [rows, cfg] = await Promise.all([
+  const [rows, cfg, mine] = await Promise.all([
     api('/api/discover' + (sort ? '?sort=' + encodeURIComponent(sort) : '')),
     api('/api/config').catch(() => ({ genres: [], genreSort: 'popular' })),
+    api('/api/me/rows').catch(() => []),
   ]);
   const current = sort || cfg.genreSort || 'popular';
-  const body = rows.filter((r) => r.items.length).map((r) => `
+  // personal rows (followed authors/series, reading list) first; they lead to "My lists"
+  const personal = mine.filter((r) => r.items.length).map((r) => `
+    <section class="row">
+      <div class="row-head"><h2><a href="#/lists">${esc(t('row.' + r.id))}<span class="row-count">${r.items.length}</span></a></h2></div>
+      <div class="scroller">${r.items.map(card).join('')}</div>
+    </section>`).join('');
+  const body = personal + rows.filter((r) => r.items.length).map((r) => `
     <section class="row">
       <div class="row-head"><h2><a href="#/row/${encodeURIComponent(r.id)}">${esc(r.title || t('row.' + r.id))}<span class="row-count">${r.items.length}</span></a></h2></div>
       <div class="scroller">${r.items.map(card).join('')}</div>
@@ -71,7 +78,8 @@ export async function pageList(kind, name, sort = '') {
   }
   const items = res.items || [];
   const back = `#/list?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`;
-  v.innerHTML = `<h1 class="page-title">${esc(t(titleKey, { name }))}</h1>`
+  const followable = kind === 'author' || kind === 'series';
+  v.innerHTML = `<div class="page-head"><h1 class="page-title">${esc(t(titleKey, { name }))}</h1>${followable ? '<div class="follow-box" data-follow></div>' : ''}</div>`
     + `<div class="sortbar">${sortField(current, 'data-list-sort', keys)}</div>`
     + (items.length
       ? `<p class="muted">${items.length} ${esc(t('search.results'))}</p><div class="grid">${items.map(card).join('')}</div>`
@@ -79,6 +87,30 @@ export async function pageList(kind, name, sort = '') {
   v.querySelector('[data-list-sort]').addEventListener('change', (e) => {
     location.hash = `${back}&sort=${encodeURIComponent(e.target.value)}`;
   });
+  if (followable) followBox(v.querySelector('[data-follow]'), kind, name);
+}
+
+const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+/** Follow button for an author or series, plus "request new books automatically" */
+async function followBox(box, kind, name) {
+  let f = (await api('/api/me/follows').catch(() => [])).find((x) => x.kind === kind && same(x.name, name)) || null;
+  const draw = () => {
+    box.innerHTML = f
+      ? `<button class="btn btn-sm btn-ghost" data-unfollow>${icon.check}${esc(t('follow.following'))}</button>
+         ${can('request') ? `<label class="mini-toggle"><input type="checkbox" data-auto ${f.auto ? 'checked' : ''}><span>${esc(t('follow.auto'))}</span></label>` : ''}`
+      : `<button class="btn btn-sm btn-primary" data-dofollow>${icon.plus}${esc(t('follow.follow'))}</button>`;
+    box.querySelector('[data-dofollow]')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+      try { f = await post('/api/me/follows', { kind, name }); toast(t('follow.done', { name }), 'ok'); draw(); } catch (err) { toast(errText(err), 'err'); }
+    }));
+    box.querySelector('[data-unfollow]')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+      try { await del('/api/me/follows/' + f.id); f = null; draw(); } catch (err) { toast(errText(err), 'err'); }
+    }));
+    box.querySelector('[data-auto]')?.addEventListener('change', async (e) => {
+      try { f = await post('/api/me/follows', { kind, name, auto: e.target.checked }); toast(t(f.auto ? 'follow.autoOn' : 'follow.autoOff'), 'ok'); } catch (err) { toast(errText(err), 'err'); }
+    });
+  };
+  draw();
 }
 
 /**

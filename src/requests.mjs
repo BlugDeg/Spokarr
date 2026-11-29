@@ -22,6 +22,7 @@ export function publicRequest(r) {
   return {
     id: r.id, asin: r.asin, status: r.status, progress: r.progress || 0, eta: r.eta || '',
     message: r.message || null, createdAt: r.createdAt, updatedAt: r.updatedAt, stalled: !!r.stalled,
+    nextSearch: nextSearchAt(r) ? new Date(nextSearchAt(r)).toISOString() : null, source: r.source || null,
     release: r.release ? { title: r.release.title, size: r.release.size, indexer: r.release.indexer, protocol: r.release.protocol || 'usenet' } : null,
     chosen: r.status === 'pending' && r.chosenGuid ? r.chosen || null : null,
     book: r.book, absId: r.absId || null,
@@ -84,8 +85,60 @@ async function handToChaptarr(req) {
   log('Handed to Chaptarr', req.book.title, '→', sent.title);
 }
 
+// ---------- Searching again ----------
+// An approved request without a good release stays "not found" and is searched again every few hours
+// (Settings → General). A book that is not released yet waits for its release date.
+const retryHours = () => {
+  const h = Number(state.settings.general.retryHours);
+  return Number.isFinite(h) && h >= 0 ? h : 12;
+};
+/** Release date of an Audible book that is still to come (pre-order), else null */
+export function releaseLater(book) {
+  if (!book || book.manual || !/^\d{4}-\d{2}-\d{2}/.test(book.release || '')) return null;
+  const t = Date.parse(book.release.slice(0, 10) + 'T00:00:00Z');
+  return t > Date.now() ? t : null;
+}
+/** When the next automatic search for this request is due, or null when there is none */
+export function nextSearchAt(req) {
+  const h = retryHours();
+  if (!h || req.status !== 'not_found' || !req.decidedBy || req.message?.code === 'chosen_gone') return null;
+  const later = releaseLater(req.book);
+  if (later) return later;
+  const base = Date.parse(req.searchedAt || req.updatedAt || '') || Date.now();
+  return base + h * 3600e3;
+}
+let lastRetry = 0;
+async function retrySearches() {
+  if (Date.now() - lastRetry < 5 * 60e3) return;
+  lastRetry = Date.now();
+  // a few per round, so a long list does not keep the indexers busy
+  const due = state.requests.filter((r) => { const t = nextSearchAt(r); return t && t <= Date.now(); }).slice(0, 5);
+  for (const req of due) {
+    try {
+      await startDownload(req);
+    } catch (e) {
+      req.searchedAt = new Date().toISOString();
+      log('Search again failed:', req.book.title, e.message);
+      continue;
+    }
+    if (req.status === 'downloading') {
+      log('Found on a later search:', req.book.title);
+      notify('approved', req);
+    }
+  }
+  if (due.length) await save.requests();
+}
+
 async function startDownload(req, guid) {
   guid = guid || req.chosenGuid || null;
+  req.searchedAt = new Date().toISOString();
+  // A pre-order has no release yet: wait for the release date instead of searching
+  const later = !guid && releaseLater(req.book);
+  if (later) {
+    Object.assign(req, { status: 'not_found', progress: 0, release: null, download: null, eta: '', stalled: false, updatedAt: new Date().toISOString(),
+      message: msg('not_released', { date: new Date(later).toISOString().slice(0, 10) }) });
+    return;
+  }
   if (chaptarrEnabled() && !guid) return handToChaptarr(req);
   const releases = await findReleases(req.book);
   const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok);
@@ -184,6 +237,7 @@ async function submitRequest(user, asin, book, guid = null) {
   let req = state.requests.find((r) => r.asin === asin);
   if (req && !['declined', 'not_found', 'failed'].includes(req.status)) throw new UserError('already_requested', {}, 409);
   const now = new Date().toISOString();
+  if (req) delete req.source;
   if (!req) {
     req = { id: randomId(5), asin, createdAt: now };
     state.requests.unshift(req);
@@ -193,12 +247,30 @@ async function submitRequest(user, asin, book, guid = null) {
   if (auto) {
     req.decidedBy = user.id;
     await startDownload(req, guid);
-    if (req.status === 'not_found') notify('failed', req, { reasonKey: 'not_found' });
+    if (req.status === 'not_found' && req.message?.code !== 'not_released') notify('failed', req, { reasonKey: 'not_found' });
   } else {
     req.status = 'pending';
     notify('pending', req);
   }
   await save.requests();
+  return req;
+}
+
+/**
+ * A request Spokarr makes on its own for a person (followed author or series, reading list). It goes
+ * through the person's normal approval and is skipped when the book is already requested or owned.
+ */
+export async function autoRequest(user, asin, source) {
+  if (!user || (!user.permissions?.request && user.role !== 'admin')) return null;
+  if (state.requests.some((r) => r.asin === asin)) return null;
+  // already in the library
+  const owned = await statusResolver().then((st) => st({ asin, title: '', authors: [] })).catch(() => null);
+  if (owned?.state === 'available') return null;
+  const book = await bookFor(asin);
+  const req = await submitRequest(user, asin, book);
+  req.source = source;
+  await save.requests();
+  log(`Requested automatically (${source}):`, book.title, 'for', user.username);
   return req;
 }
 
@@ -211,7 +283,7 @@ export async function approveRequest(admin, id, guid) {
   req.decidedBy = admin.id;
   await startDownload(req, guid);
   if (req.status === 'downloading' && wasPending) notify('approved', req);
-  if (req.status === 'not_found') notify('failed', req, { reasonKey: 'not_found' });
+  if (req.status === 'not_found' && req.message?.code !== 'not_released') notify('failed', req, { reasonKey: 'not_found' });
   await save.requests();
   return req;
 }
@@ -390,6 +462,7 @@ export async function poll() {
       if (req.status === 'downloading' && req.nzo && !req.download) req.download = { client: 'sab', ref: req.nzo };
     }
     await retryUnlinked();
+    await retrySearches();
     const active = state.requests.filter((r) => r.status === 'downloading' && r.download);
     if (!active.length) return;
     for (const req of active) {

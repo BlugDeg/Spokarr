@@ -1,0 +1,301 @@
+// "Set and forget": followed authors and series, and reading lists (Hardcover, Goodreads export).
+// Both run as small background jobs on the JSON storage; new books are shown on Discover and, when the
+// person wants it, requested automatically through their normal approval.
+import { listBy, searchAudible } from './audible.mjs';
+import { matchScore } from './chaptarr.mjs';
+import { notify } from './notify.mjs';
+import { autoRequest } from './requests.mjs';
+import { save, state } from './store.mjs';
+import { cleanTitle, log, norm, randomId, UserError } from './util.mjs';
+
+const HOUR = 3600e3;
+const FOLLOW_EVERY = 12 * HOUR;
+const LIST_EVERY = 6 * HOUR;
+const NO_MATCH_AGAIN = 7 * 24 * HOUR;
+// Automatic requests per person and run – a long list is worked off over several runs
+const AUTO_PER_RUN = 5;
+const KINDS = ['author', 'series'];
+
+// What is kept of a book for the personal rows (the full entry comes from Audible on the book page)
+const slim = (b) => ({
+  asin: b.asin, title: b.title, subtitle: b.subtitle || '', authors: b.authors || [], narrators: b.narrators || [],
+  series: b.series || [], cover: b.cover || '', coverSmall: b.coverSmall || '', release: b.release || '',
+  language: b.language || '', minutes: b.minutes || 0, abridged: !!b.abridged,
+});
+const userOf = (id) => state.users.find((u) => u.id === id);
+
+// ---------- Following authors and series ----------
+
+const books = (kind, name) => listBy(kind, name, { limit: 100, sort: kind === 'series' ? 'part' : 'new' });
+
+export function followsOf(user) {
+  return state.follows.filter((f) => f.userId === user.id).map(({ seen, ...f }) => f);
+}
+
+/** Follow an author or series. The books there today count as known, only later ones are "new". */
+export async function follow(user, { kind, name, auto = false } = {}) {
+  name = String(name || '').trim().slice(0, 200);
+  if (!KINDS.includes(kind) || !name) throw new UserError('follow_invalid');
+  let f = state.follows.find((x) => x.userId === user.id && x.kind === kind && norm(x.name) === norm(name));
+  if (f) {
+    f.auto = !!auto;
+  } else {
+    const now = await books(kind, name);
+    f = { id: randomId(4), userId: user.id, kind, name, auto: !!auto, createdAt: new Date().toISOString(), checkedAt: new Date().toISOString(), seen: now.map((b) => b.asin), found: [] };
+    state.follows.push(f);
+  }
+  await save.follows();
+  const { seen, ...out } = f;
+  return out;
+}
+
+export async function unfollow(user, id) {
+  const i = state.follows.findIndex((f) => f.id === id && f.userId === user.id);
+  if (i < 0) throw new UserError('not_found', {}, 404);
+  state.follows.splice(i, 1);
+  await save.follows();
+}
+
+async function checkFollow(f) {
+  const user = userOf(f.userId);
+  if (!user) return;
+  const seen = new Set(f.seen || []);
+  const fresh = (await books(f.kind, f.name)).filter((b) => b.asin && !seen.has(b.asin));
+  f.checkedAt = new Date().toISOString();
+  let auto = 0;
+  for (const b of fresh) {
+    seen.add(b.asin);
+    f.found = [{ ...slim(b), at: f.checkedAt }, ...(f.found || [])].slice(0, 50);
+    log(`New book from ${f.name}:`, b.title, `(followed by ${user.username})`);
+    if (f.auto && auto < AUTO_PER_RUN && await autoRequest(user, b.asin, 'follow').catch((e) => log('Automatic request failed:', e.message))) auto++;
+    else notify('new_book', { book: b, asin: b.asin, requestedBy: user.id }, { name: f.name });
+  }
+  f.seen = [...seen];
+}
+
+// ---------- Reading lists ----------
+
+export function listOf(user) {
+  return state.lists.filter((x) => x.userId === user.id);
+}
+
+/** Lists settings of a person, without the Hardcover token */
+export function listSettings(user) {
+  const l = user.lists || {};
+  return {
+    auto: !!l.auto,
+    hardcover: { connected: !!l.hardcover?.token, syncedAt: l.hardcover?.syncedAt || null, error: l.hardcover?.error || null, count: listOf(user).filter((x) => x.source === 'hardcover').length },
+    goodreads: { importedAt: l.goodreads?.importedAt || null, count: listOf(user).filter((x) => x.source === 'goodreads').length },
+  };
+}
+
+/** Adds books to a person's list (new ones only); returns how many were new */
+function addToList(user, source, rows) {
+  let added = 0;
+  const now = new Date().toISOString();
+  const keep = new Set();
+  for (const r of rows) {
+    const title = String(r.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    const author = String(r.author || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!title || !author) continue;
+    const extId = String(r.id || `${norm(title)}|${norm(author)}`).slice(0, 80);
+    keep.add(extId);
+    if (state.lists.some((x) => x.userId === user.id && x.source === source && x.extId === extId)) continue;
+    state.lists.push({ id: randomId(4), userId: user.id, source, extId, title, author, isbn: String(r.isbn || '').replace(/[^0-9X]/gi, '').slice(0, 13), asin: null, book: null, checkedAt: null, addedAt: now });
+    added++;
+  }
+  return { added, keep };
+}
+
+/**
+ * Goodreads export (My Books → Import and export → Export library). The browser reads the CSV and
+ * sends the "to-read" rows only. Goodreads no longer serves shelf RSS feeds, so this is a one-off import.
+ */
+export async function importGoodreads(user, rows) {
+  if (!Array.isArray(rows)) throw new UserError('list_invalid');
+  if (rows.length > 3000) throw new UserError('too_large', {}, 413);
+  const { added } = addToList(user, 'goodreads', rows);
+  user.lists = { ...user.lists, goodreads: { importedAt: new Date().toISOString() } };
+  await Promise.all([save.lists(), save.users()]);
+  resolveSoon();
+  return { added, total: listOf(user).filter((x) => x.source === 'goodreads').length };
+}
+
+const HARDCOVER = 'https://api.hardcover.app/v1/graphql';
+const WANT_TO_READ = `query WantToRead($offset: Int!) {
+  me { user_books(where: {status_id: {_eq: 1}}, limit: 100, offset: $offset, order_by: {id: desc}) {
+    book { id title contributions { author { name } } }
+  } }
+}`;
+
+async function hardcoverBooks(token) {
+  const out = [];
+  for (let offset = 0; offset < 2000; offset += 100) {
+    let r;
+    try {
+      r = await fetch(HARDCOVER, {
+        method: 'POST', signal: AbortSignal.timeout(20000),
+        headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}`, 'user-agent': 'Spokarr' },
+        body: JSON.stringify({ query: WANT_TO_READ, variables: { offset } }),
+      });
+    } catch (e) { throw new UserError('hardcover_unreachable', { error: e.message }, 502); }
+    if (r.status === 401 || r.status === 403) throw new UserError('hardcover_token', {}, 400);
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || d.errors) {
+      const m = d?.errors?.[0]?.message || `HTTP ${r.status}`;
+      throw new UserError(/jwt|token|auth/i.test(m) ? 'hardcover_token' : 'hardcover_error', { error: m }, 400);
+    }
+    const me = Array.isArray(d.data?.me) ? d.data.me[0] : d.data?.me;
+    const page = me?.user_books || [];
+    for (const ub of page) {
+      const b = ub.book;
+      if (!b?.id || !b.title) continue;
+      out.push({ id: `hc:${b.id}`, title: b.title, author: b.contributions?.[0]?.author?.name || '' });
+    }
+    if (page.length < 100) break;
+  }
+  return out;
+}
+
+/** Connect (or change) Hardcover with the person's API token and sync right away */
+export async function setLists(user, { hardcoverToken, auto } = {}) {
+  const l = { ...user.lists };
+  if (auto !== undefined) l.auto = !!auto;
+  if (hardcoverToken !== undefined) {
+    const token = String(hardcoverToken || '').trim().replace(/^bearer\s+/i, '');
+    if (!token) {
+      l.hardcover = null;
+      state.lists = state.lists.filter((x) => !(x.userId === user.id && x.source === 'hardcover'));
+      await save.lists();
+    } else {
+      await hardcoverBooks(token); // check the token before it is stored
+      l.hardcover = { token, syncedAt: null, error: null };
+    }
+  }
+  user.lists = l;
+  await save.users();
+  if (l.hardcover?.token && hardcoverToken) await syncHardcover(user);
+  return listSettings(user);
+}
+
+export async function syncHardcover(user) {
+  const hc = user.lists?.hardcover;
+  if (!hc?.token) throw new UserError('hardcover_token', {}, 400);
+  try {
+    const rows = await hardcoverBooks(hc.token);
+    const { added, keep } = addToList(user, 'hardcover', rows);
+    // books taken off "Want to Read" leave the list
+    state.lists = state.lists.filter((x) => !(x.userId === user.id && x.source === 'hardcover' && !keep.has(x.extId)));
+    Object.assign(hc, { syncedAt: new Date().toISOString(), error: null });
+    if (added) log(`Hardcover: ${added} new book(s) on the list of ${user.username}`);
+  } catch (e) {
+    Object.assign(hc, { syncedAt: new Date().toISOString(), error: e.code || e.message });
+    throw e;
+  } finally {
+    await Promise.all([save.lists(), save.users()]);
+  }
+  resolveSoon();
+  return listSettings(user);
+}
+
+export async function removeFromList(user, id) {
+  const i = state.lists.findIndex((x) => x.id === id && x.userId === user.id);
+  if (i < 0) throw new UserError('not_found', {}, 404);
+  state.lists.splice(i, 1);
+  await save.lists();
+}
+
+/**
+ * Finds the audiobook for a list entry: title and author on Audible, the content language first.
+ * A subtitle or a series note ("(Stormlight Archive, #1)") in the list title is left out for the search.
+ */
+export async function findAudiobook(title, author) {
+  const full = cleanTitle(title);
+  const short = full.split(/:\s|\s[–—-]\s/)[0].trim();
+  const target = { title: short, authors: [author] };
+  const pick = (items) => items
+    .map((b) => ({ b, s: matchScore(target, { title: b.title, author: { authorName: (b.authors || []).join(' ') } }) }))
+    .filter((x) => x.s > 0).sort((a, b) => b.s - a.s)[0]?.b || null;
+  for (const languageOnly of [true, false]) {
+    const items = await searchAudible({ title: short, author, num_results: 25, products_sort_by: 'Relevance' }, { languageOnly });
+    const hit = pick(items);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+let resolving = false;
+let resolveTimer = null;
+function resolveSoon() {
+  clearTimeout(resolveTimer);
+  resolveTimer = setTimeout(() => resolveLists().catch((e) => log('Reading list matching failed:', e.message)), 1000);
+}
+
+/** Matches open list entries to Audible and requests them for people who want that */
+export async function resolveLists(max = 40) {
+  if (resolving) return;
+  resolving = true;
+  const autoDone = new Map();
+  try {
+    const now = Date.now();
+    const open = state.lists.filter((x) => !x.asin && (!x.checkedAt || now - Date.parse(x.checkedAt) > NO_MATCH_AGAIN)).slice(0, max);
+    for (const x of open) {
+      try {
+        const b = await findAudiobook(x.title, x.author);
+        x.checkedAt = new Date().toISOString();
+        if (b) { x.asin = b.asin; x.book = slim(b); }
+      } catch (e) { log('Audible lookup failed:', x.title, e.message); break; }
+    }
+    // automatic requests for matched books nobody has asked for yet
+    for (const x of state.lists.filter((y) => y.asin && !y.requested)) {
+      const user = userOf(x.userId);
+      if (!user?.lists?.auto) continue;
+      const n = autoDone.get(user.id) || 0;
+      if (n >= AUTO_PER_RUN) continue;
+      x.requested = true;
+      if (await autoRequest(user, x.asin, 'list').catch((e) => log('Automatic request failed:', e.message))) autoDone.set(user.id, n + 1);
+    }
+    await save.lists();
+  } finally {
+    resolving = false;
+  }
+}
+
+// ---------- Personal rows on Discover ----------
+
+export function personalRows(user) {
+  const since = Date.now() - 60 * 24 * HOUR;
+  const fresh = state.follows.filter((f) => f.userId === user.id)
+    .flatMap((f) => (f.found || []).filter((b) => Date.parse(b.at) > since))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const unique = (arr) => [...new Map(arr.map((b) => [b.asin, b])).values()];
+  const list = listOf(user).filter((x) => x.book).sort((a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt)).map((x) => x.book);
+  return [
+    { id: 'follows', items: unique(fresh).slice(0, 40) },
+    { id: 'readinglist', items: unique(list).slice(0, 40) },
+  ];
+}
+
+// ---------- Background job ----------
+
+let running = false;
+export async function runWatchJobs() {
+  if (running) return;
+  running = true;
+  try {
+    const now = Date.now();
+    for (const f of state.follows) {
+      if (f.checkedAt && now - Date.parse(f.checkedAt) < FOLLOW_EVERY) continue;
+      try { await checkFollow(f); } catch (e) { log(`Checking ${f.name} failed:`, e.message); f.checkedAt = new Date().toISOString(); }
+    }
+    await save.follows();
+    for (const u of state.users) {
+      const hc = u.lists?.hardcover;
+      if (!hc?.token || (hc.syncedAt && now - Date.parse(hc.syncedAt) < LIST_EVERY)) continue;
+      await syncHardcover(u).catch((e) => log(`Hardcover sync for ${u.username} failed:`, e.message));
+    }
+    await resolveLists();
+  } finally {
+    running = false;
+  }
+}

@@ -1,6 +1,6 @@
 // Requests list with filters, approval and retry
 import { t } from '../i18n.js';
-import { api, avatar, badge, busy, confirmDialog, coverOf, del, empty, errText, esc, icon, msgText, post, since, size, toast, view } from '../lib.js';
+import { api, avatar, badge, busy, confirmDialog, coverOf, del, empty, errText, esc, icon, msgText, post, since, size, toast, view, when } from '../lib.js';
 import { openManualRequest } from './manual.js';
 import { can, session } from '../session.js';
 
@@ -93,6 +93,8 @@ function item(r, manager) {
           ${r.requestedBy ? `<span class="who">${avatar(r.requestedBy.username, 'xs')}${esc(r.requestedBy.username)}</span>` : ''}
           <span>${esc(t('req.requested', { t: since(r.createdAt) }))}</span>
           ${r.message ? `<span>${esc(msgText(r.message))}</span>` : ''}
+          ${r.nextSearch && r.message?.code !== 'not_released' ? `<span>${esc(t('req.nextSearch', { t: when(r.nextSearch) }))}</span>` : ''}
+          ${r.source ? `<span>${esc(t('req.source.' + r.source))}</span>` : ''}
           ${r.release && manager ? `<span class="rel-name">${esc(r.release.title)}${r.release.size ? ` · ${size(r.release.size)}` : ''}</span>` : ''}
         </div>
       </div>

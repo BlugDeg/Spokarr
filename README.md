@@ -56,6 +56,12 @@ the request page in front of it instead – see [Chaptarr as backend](#chaptarr-
 - ✍️ **Manual requests** for books Audible no longer sells or never had – older readings, other narrators,
   radio plays, CD editions: enter title, author and narrator, Spokarr searches your indexers and you pick
   the release from the list.
+- 🔁 **Set and forget**:
+  - **Follow authors and series** – new books show up on Discover, or are requested automatically.
+  - **Reading list** from [Hardcover](https://hardcover.app) (“Want to Read”, synced every 6 hours) or a
+    Goodreads library export, matched to audiobooks on Audible and, if you like, requested a few at a time.
+  - **Searching again**: approved requests without a good release are searched again on a schedule, and
+    pre-orders wait for their release date. Everything goes through your normal approval.
 - 🎧 **Straight to listening**: “Listen in Audiobookshelf” opens the book in your library.
 - 🔐 **Sign in with Audiobookshelf** – same username and password, no extra accounts. Spokarr never
   stores passwords.
@@ -264,6 +270,27 @@ never sees Chaptarr; Chaptarr searches, downloads and imports.
 Which edition, language and format Chaptarr grabs is decided by its own profiles. A release picked by
 hand under *View releases* still goes through Spokarr's own download clients. Chaptarr is in beta and
 its API is not documented yet; Spokarr was tested against Chaptarr 0.9.1000.
+
+### Following and reading lists
+
+Everyone has a **My lists** page.
+
+- **Follow** an author or series from its page. Spokarr checks twice a day; new books appear in a row at
+  the top of Discover. With *Request new books automatically* they are requested for you – through your
+  normal approval, so without auto-approve an admin still decides. Admins can get a notification for new
+  books (*Settings → Notifications → New book*).
+- **Hardcover**: paste your API token from
+  [hardcover.app/account/api](https://hardcover.app/account/api). Spokarr reads your “Want to Read” list
+  every 6 hours. The token is stored in `data/users.json` and only used to read that list.
+- **Goodreads** ended its shelf RSS feeds in November 2026. Export your library instead (*My Books → Import
+  and export → Export library*) and import the CSV on *My lists*. Only the “to-read” shelf is used; the
+  file is read in your browser and only title, author and ISBN are sent to Spokarr.
+- List entries are matched to Audible by title and author, in your content language first. Books that are
+  not found are tried again once a week and can be searched by hand.
+- With *Request my reading list automatically*, matched books are requested five at a time per run.
+
+Requests without a good release are searched again every 12 hours (*Settings → General → Search again
+every*, `0` turns it off). Books that are not released yet wait for their release date.
 
 ### Single sign-on (OIDC)
 

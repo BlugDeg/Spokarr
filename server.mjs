@@ -20,6 +20,7 @@ import { testChaptarr } from './src/chaptarr.mjs';
 import { createInvite, deleteInvite, inviteInfo, publicInvite, redeemInvite } from './src/invites.mjs';
 import { availableUpdate, checkUpdateNow, latestRelease, startUpdateCheck } from './src/update.mjs';
 import { testNzbget } from './src/nzbget.mjs';
+import { follow, followsOf, importGoodreads, listOf, listSettings, personalRows, removeFromList, runWatchJobs, setLists, syncHardcover, unfollow } from './src/watch.mjs';
 import { testSab } from './src/sab.mjs';
 import { DEFAULT_PERMISSIONS, LIBRARY_DIR, loadState, save, state } from './src/store.mjs';
 import { cached, isHttps, log, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
@@ -99,6 +100,7 @@ function applySettings(body) {
     if (g.notifyLanguage !== undefined) s.general.notifyLanguage = g.notifyLanguage === 'de' ? 'de' : 'en';
     if (g.updateCheck !== undefined) s.general.updateCheck = bool(g.updateCheck);
     if (g.requireAuthor !== undefined) s.general.requireAuthor = bool(g.requireAuthor);
+    if (g.retryHours !== undefined) s.general.retryHours = Math.min(720, Math.max(0, Math.round(Number(g.retryHours)) || 0));
     if (g.stallHours !== undefined) s.general.stallHours = Math.min(168, Math.max(1, Number(g.stallHours) || 6));
   }
   if (body.oidc) {
@@ -314,6 +316,26 @@ route('GET', '/api/auth/oidc/callback', PUBLIC_ROUTE, async ({ req, res, url }) 
   } catch (e) { ssoError(res, e); }
 });
 route('POST', '/api/auth/logout', PUBLIC_ROUTE, async ({ req, res }) => { await logout(req, res); return { ok: true }; });
+
+// ---------- Following and reading lists (per person) ----------
+route('GET', '/api/me/follows', USER, ({ user }) => followsOf(user));
+route('POST', '/api/me/follows', USER, ({ user, body }) => follow(user, body));
+route('DELETE', /^\/api\/me\/follows\/([a-z0-9]+)$/, USER, async ({ m, user }) => { await unfollow(user, m[1]); return { ok: true }; });
+route('GET', '/api/me/rows', USER, async ({ user }) => {
+  const rows = await Promise.all(personalRows(user).map(async (r) => ({ ...r, items: await annotate(r.items) })));
+  // the reading list row shows what is still to get
+  return rows.map((r) => (r.id === 'readinglist' ? { ...r, items: r.items.filter((b) => b.status?.state !== 'available') } : r));
+});
+route('GET', '/api/me/lists', USER, async ({ user }) => {
+  const entries = listOf(user).sort((a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt));
+  const matched = await annotate(entries.filter((x) => x.book).map((x) => ({ ...x.book, listId: x.id, source: x.source })));
+  const open = entries.filter((x) => !x.book).map(({ id, source, title, author, checkedAt }) => ({ id, source, title, author, checkedAt }));
+  return { settings: listSettings(user), matched, open };
+});
+route('PUT', '/api/me/lists', USER, ({ user, body }) => setLists(user, body));
+route('POST', '/api/me/lists/hardcover/sync', USER, ({ user }) => syncHardcover(user));
+route('POST', '/api/me/lists/goodreads', USER, ({ user, body }) => importGoodreads(user, body.rows));
+route('DELETE', /^\/api\/me\/lists\/([a-z0-9]+)$/, USER, async ({ m, user }) => { await removeFromList(user, m[1]); return { ok: true }; });
 
 // ---------- Catalog ----------
 route('GET', '/api/genres', USER, () => genreNames());
@@ -554,3 +576,6 @@ server.listen(PORT, () => {
 });
 setInterval(poll, 15000);
 poll();
+// followed authors/series and reading lists: each entry has its own interval, this only wakes them up
+setInterval(() => runWatchJobs().catch((e) => log('Background jobs failed:', e.message)), 10 * 60e3);
+setTimeout(() => runWatchJobs().catch((e) => log('Background jobs failed:', e.message)), 60e3);

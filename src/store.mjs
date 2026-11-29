@@ -49,6 +49,8 @@ function settingsFromEnv() {
       stallHours: 6,
       updateCheck: env.UPDATE_CHECK !== 'false',
       requireAuthor: false,
+      // search approved requests without a good release again every n hours (0 = off)
+      retryHours: env.RETRY_HOURS !== undefined && env.RETRY_HOURS !== '' ? Number(env.RETRY_HOURS) : 12,
     },
     notifications: {
       discord: { enabled: false, webhook: '', events: ['pending', 'available', 'failed', 'stalled'] },
@@ -135,13 +137,16 @@ function settingsFromEnv() {
   };
 }
 
-export const state = { settings: null, users: [], sessions: {}, requests: [], invites: [] };
+export const state = { settings: null, users: [], sessions: {}, requests: [], invites: [], follows: [], lists: [] };
 export const save = {
   settings: writer('settings.json', () => state.settings),
   users: writer('users.json', () => state.users),
   sessions: writer('sessions.json', () => state.sessions),
   requests: writer('requests.json', () => state.requests),
   invites: writer('invites.json', () => state.invites),
+  // followed authors and series, books from reading lists (Hardcover, Goodreads export)
+  follows: writer('follows.json', () => state.follows),
+  lists: writer('lists.json', () => state.lists),
 };
 
 export async function loadState() {
@@ -172,6 +177,8 @@ export async function loadState() {
   state.sessions = await readJson('sessions.json', {});
   state.requests = await readJson('requests.json', []);
   state.invites = await readJson('invites.json', []);
+  state.follows = await readJson('follows.json', []);
+  state.lists = await readJson('lists.json', []);
   // Requests from versions before user accounts belong to the owner
   const owner = state.users.find((u) => u.owner);
   let migrated = false;

@@ -66,6 +66,13 @@ export const duration = (min) => {
 export const size = (b) => (b > 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : Math.round(b / 1048576) + ' MB');
 export const year = (d) => (d || '').slice(0, 4);
 export const date = (d) => (d ? new Date(d).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+/** A moment ahead: "in 5 h", "tomorrow"-ish day count, or the date */
+export const when = (d) => {
+  const s = (new Date(d) - Date.now()) / 1000;
+  if (s < 3600) return t('time.inMin', { n: Math.max(1, Math.round(s / 60)) });
+  if (s < 86400) return t('time.inH', { n: Math.round(s / 3600) });
+  return date(d);
+};
 export const since = (d) => {
   if (!d) return '';
   const s = (Date.now() - new Date(d)) / 1000;
