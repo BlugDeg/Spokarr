@@ -15,6 +15,7 @@ git clone https://github.com/BlugDeg/Spokarr.git
 cd Spokarr
 DATA_DIR=./data LIBRARY_DIR=./library node server.mjs   # http://localhost:5057
 npm run check                                           # syntax check of all files
+npm test                                                # tests (node:test, no dependencies)
 ```
 
 There is no build step – edit, reload the browser.
@@ -27,6 +28,8 @@ There is no build step – edit, reload the browser.
 - Keep personal data out of the code and screenshots: no real IP addresses, domains, user names or
   API keys.
 - Every server route checks permissions; new routes must do the same.
+- A fix for a release that was picked wrongly (or not at all) comes with a test in
+  [`test/score.test.mjs`](test/score.test.mjs): the release name and the book, so it stays fixed.
 
 ## Translations
 

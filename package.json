@@ -6,6 +6,7 @@
   "main": "server.mjs",
   "scripts": {
     "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
     "check": "for f in server.mjs src/*.mjs public/*.js public/pages/*.js; do node --check $f || exit 1; done"
   },
   "engines": {

@@ -3,6 +3,13 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Tests**: `npm test` runs the release scoring, the Chaptarr and reading list matching, the folder
+  flattening on import, the automatic search schedule, the log masking and the Goodreads CSV reader –
+  built on `node:test`, still no dependencies. They run on every pull request and before every image build.
+
 ## [0.14.0] – 2026-11-29
 
 ### Added
