@@ -1,6 +1,6 @@
 // qBittorrent download client (torrents), Web API v2
 import { state } from './store.mjs';
-import { trimUrl, UserError } from './util.mjs';
+import { randomId, trimUrl, UserError } from './util.mjs';
 
 export const qbitEnabled = (conf = state.settings.qbit) => !!conf && conf.enabled === true && !!conf.url;
 
@@ -59,10 +59,15 @@ export async function testQbit(conf) {
   return { version: String(version).trim(), categoryExists: !!cats?.[conf.category] };
 }
 
-/** Adds a torrent (URL or magnet). The tag identifies it later, because the API returns no hash. */
+/**
+ * Adds a torrent (URL or magnet). The tag identifies it later, because the API returns no hash. It is
+ * unique per download, not per request: an earlier torrent of the same request (still seeding after a
+ * hand-picked new release, or left in "error" before a retry) must not be taken for the new one (#30).
+ * Downloads started by older versions keep their "spokarr-<request id>" tag.
+ */
 export async function sendToQbit(reqId, rel) {
   const conf = state.settings.qbit;
-  const tag = `spokarr-${reqId}`;
+  const tag = `spokarr-${reqId}-${randomId(3)}`;
   const form = new FormData();
   form.set('urls', rel.link);
   if (conf.category) form.set('category', conf.category);
