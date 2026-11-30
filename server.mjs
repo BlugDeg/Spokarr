@@ -589,7 +589,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-await loadState();
+try {
+  await loadState();
+} catch (e) {
+  // a data file that cannot be read: stop rather than start empty and overwrite it on the next save
+  logError(e.message);
+  process.exit(1);
+}
 server.listen(PORT, () => {
   log(`Spokarr ${VERSION} listening on port ${PORT} (Audible ${state.settings.general.region}, language ${contentLanguage()})`);
   // Only warm up when genres are in use - see warmGenres().
