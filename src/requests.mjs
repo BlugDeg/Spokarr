@@ -522,6 +522,7 @@ export function recoverInterrupted() {
 
 let recovered = false;
 let polling = false;
+let retryRun = null;
 export async function poll() {
   if (polling) return;
   polling = true;
@@ -535,7 +536,9 @@ export async function poll() {
       if (recoverInterrupted()) await save.requests();
     }
     await retryUnlinked();
-    await retrySearches();
+    // in the background: one slow or unreachable indexer (30-45 s per query, up to 5 searches) held up
+    // the status of every download for minutes, so finished downloads waited to be imported (#84)
+    retryRun ??= retrySearches().catch((e) => log('Search again failed:', e.message)).finally(() => { retryRun = null; });
     const active = state.requests.filter((r) => r.status === 'downloading' && r.download);
     if (!active.length) return;
     for (const req of active) {
