@@ -456,7 +456,10 @@ export async function discoverRow(id, { sort = '', limit = 100 } = {}) {
   if (!def) throw new UserError('row_unknown', {}, 404);
   const [rid, title, fn] = def;
   const g = state.settings.general;
-  const items = await cached(`row:${g.region}:${contentLanguage()}:${JSON.stringify(g.hiddenGenres || [])}:${rid}:${sort}:${limit}`, 10 * 60e3,
+  // the rows' settings belong in the key: an edited row (other keywords, another genre) kept the same
+  // id, and its page showed the previous row's books for 10 minutes (#106)
+  const conf = JSON.stringify([g.discoverRows || [], g.discoverGenres || [], g.hiddenGenres || []]);
+  const items = await cached(`row:${g.region}:${contentLanguage()}:${conf}:${rid}:${sort}:${limit}`, 10 * 60e3,
     () => fn(limit).catch((e) => {
       log(`Row ${rid} could not be loaded:`, e.message);
       throw new UserError('discover_unavailable', {}, 502);
