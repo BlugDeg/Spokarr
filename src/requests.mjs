@@ -102,9 +102,13 @@ export function releaseLater(book) {
 /** When the next automatic search for this request is due, or null when there is none */
 export function nextSearchAt(req) {
   const h = retryHours();
-  if (!h || req.status !== 'not_found' || !req.decidedBy || req.message?.code === 'chosen_gone') return null;
+  if (req.status !== 'not_found' || !req.decidedBy || req.message?.code === 'chosen_gone') return null;
+  // A pre-order is searched on its release date even with "search again" off (0): that is what the
+  // request says ("Spokarr searches on …"), and nothing else would ever search it (#94)
   const later = releaseLater(req.book);
   if (later) return later;
+  if (req.message?.code === 'not_released') return Date.parse(req.searchedAt || req.updatedAt || '') || Date.now();
+  if (!h) return null;
   const base = Date.parse(req.searchedAt || req.updatedAt || '') || Date.now();
   return base + h * 3600e3;
 }
