@@ -32,8 +32,12 @@ test('a retry and a new request at the same time send one download', async () =>
   // found nothing 13 hours ago: the background retry is due
   state.requests.push({ id: 'r1', asin: book.asin, book, status: 'not_found', decidedBy: 'u1', requestedBy: 'u1', searchedAt: new Date(Date.now() - 13 * 3600e3).toISOString() });
   const [, again] = await Promise.allSettled([poll(), createRequest(user, book.asin)]);
+  // whichever starts first wins (the retry may also run in the background); the other one stands back
+  for (let i = 0; i < 50 && state.requests[0].status !== 'downloading'; i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(sent, 1);
-  assert.equal(again.reason?.code, 'already_requested');
+  assert.ok(again.status === 'fulfilled' || again.reason?.code === 'already_requested', String(again.reason));
   assert.equal(state.requests[0].status, 'downloading');
   assert.equal(state.requests[0].download?.ref, 'nzo_1');
+  await new Promise((r) => setTimeout(r, 200)); // a retry still running in the background would send a second one now
+  assert.equal(sent, 1);
 });
