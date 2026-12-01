@@ -17,7 +17,9 @@ export function newer(a, b) {
   return false;
 }
 
-export const updateCheckEnabled = () => state.settings.general.updateCheck !== false;
+// UPDATE_CHECK=false is a runtime switch (README): it wins over the stored setting, which the variable only
+// pre-fills on the very first start
+export const updateCheckEnabled = () => process.env.UPDATE_CHECK !== 'false' && state.settings.general.updateCheck !== false;
 
 async function check() {
   if (!updateCheckEnabled()) return;
