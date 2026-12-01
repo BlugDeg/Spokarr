@@ -389,6 +389,9 @@ async function importDownload(req, storage, keepSource) {
     description: book.summary || null, asin: book.manual ? null : book.asin, language: book.language || null,
     abridged: book.abridged, explicit: false, tags: [], chapters: [],
   };
+  // A torrent's own metadata.json is a hardlink to the seeding file: writing into it would change the
+  // torrent's data on disk (bad pieces, a recheck finds it incomplete). A new file is written instead (#96)
+  await fs.rm(path.join(dest, 'metadata.json'), { force: true });
   await fs.writeFile(path.join(dest, 'metadata.json'), JSON.stringify(meta, null, 2));
   if (book.cover && !fss.existsSync(path.join(dest, 'cover.jpg'))) {
     try {
