@@ -24,6 +24,16 @@ export async function pageSettings(tab = 'general') {
   // installation would pay once a day for nothing. So it is only fetched when the field is used.
   // Delegated on the container (focusin bubbles, focus does not), so it survives a re-render and
   // does not sit on a node that may already have been replaced.
+  v.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-clear-secret]');
+    if (!btn) return;
+    e.preventDefault();
+    const input = btn.previousElementSibling;
+    input.value = '';
+    input.dataset.clear = '1';
+    input.placeholder = t('settings.keyRemoved');
+    btn.remove();
+  });
   v.addEventListener('focusin', (e) => {
     if ((e.target?.name === 'discoverGenres' || e.target?.name === 'hiddenGenres') && !genres) fillGenres();
   });
@@ -42,7 +52,14 @@ async function fillGenres() {
 // ---------- building blocks ----------
 const field = (label, input, hint = '') => `<label class="field"><span>${esc(label)}</span>${input}${hint ? `<small>${esc(hint)}</small>` : ''}</label>`;
 const text = (name, value, attrs = '') => `<input name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
-const keyInput = (name, has) => `<input name="${name}" type="password" autocomplete="off" placeholder="${esc(has ? t('settings.keyStored') : '')}">`;
+// A stored key, password, token or webhook is never sent to the browser: its field stays empty, and an
+// empty field keeps it. "Remove" marks the field, so the form sends null and the server deletes it.
+// Without it, a password or token could not be taken out again once saved (#88).
+export const secretInput = (attrs, has, placeholder = '') => `<input type="password" ${attrs} placeholder="${esc(has ? t('settings.keyStored') : placeholder)}">`
+  + (has ? `<button type="button" class="btn btn-ghost btn-sm secret-clear" data-clear-secret>${esc(t('settings.removeKey'))}</button>` : '');
+/** The value to send for a field: null when it was marked for removal and nothing new was typed */
+export const secretValue = (i) => (i.dataset?.clear && !i.value ? null : i.value);
+const keyInput = (name, has) => secretInput(`name="${name}" autocomplete="off"`, has);
 const toggle = (name, checked, label, hint = '') => `<label class="toggle"><input type="checkbox" name="${name}" ${checked ? 'checked' : ''}><span class="switch"></span><span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></label>`;
 const logo = (name) => `<img class="svc-logo" src="/icons/${name.includes('.') ? name : name + '.svg'}" alt="" width="26" height="26">`;
 // A service card: logo, name, on/off switch; switched off it collapses to that one line
@@ -54,7 +71,7 @@ const svcCard = (attrs, logoName, title, pill, enabled, body) => `
 const testFoot = (label = t('settings.test')) => `<div class="indexer-foot"><span class="test-result" data-result></span><button type="button" class="btn btn-ghost btn-sm" data-test>${icon.plug}${esc(label)}</button></div>`;
 const loginFields = (c) => `<div class="grid-2">
         ${field(t('login.username'), text('username', c.username, 'autocomplete="off"'))}
-        ${field(t('login.password'), `<input name="password" type="password" autocomplete="new-password" placeholder="${esc(c.hasPassword ? t('settings.keyStored') : '')}">`)}
+        ${field(t('login.password'), secretInput('name="password" autocomplete="new-password"', c.hasPassword))}
       </div>`;
 // Opening a switched-off card when it is switched on
 function bindCollapse(root) {
@@ -178,7 +195,7 @@ function bindSso() {
   if (!f) return;
   bindCollapse(f);
   const values = () => ({
-    enabled: f.enabled.checked, issuer: f.issuer.value, clientId: f.clientId.value, clientSecret: f.clientSecret.value,
+    enabled: f.enabled.checked, issuer: f.issuer.value, clientId: f.clientId.value, clientSecret: secretValue(f.clientSecret),
     label: f.label.value, usernameClaim: f.usernameClaim.value, hidePassword: f.hidePassword.checked, autoLaunch: f.autoLaunch.checked,
   });
   f.querySelector('[data-copy]').addEventListener('click', () => copyText(f.querySelector('[data-redirect]').value));
@@ -200,16 +217,16 @@ function bindSso() {
 function bindAbs() {
   bindSso();
   const f = document.getElementById('f');
-  const values = () => ({ url: f.url.value, publicUrl: f.publicUrl.value, apiKey: f.apiKey.value, libraryId: f.libraryId.value, libraryMount: f.libraryMount.value });
+  const values = () => ({ url: f.url.value, publicUrl: f.publicUrl.value, apiKey: secretValue(f.apiKey), libraryId: f.libraryId.value, libraryMount: f.libraryMount.value });
   f.querySelector('#test').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try {
       const r = await post('/api/settings/test/abs', values());
       const keep = values();
       libraries = r.libraries;
-      data.abs = { ...data.abs, ...keep, hasApiKey: data.abs.hasApiKey || !!keep.apiKey };
+      data.abs = { ...data.abs, ...keep, hasApiKey: keep.apiKey !== null && (data.abs.hasApiKey || !!keep.apiKey) };
       document.querySelector('.settings-body').innerHTML = abs();
       bindAbs();
-      document.getElementById('f').apiKey.value = keep.apiKey;
+      document.getElementById('f').apiKey.value = keep.apiKey || '';
       showTest(true, `${t('settings.testOk')} · Audiobookshelf ${r.version}`);
     } catch (err) { showTest(false, errText(err)); }
   }));
@@ -290,7 +307,7 @@ function downloads() {
       <p class="muted client-hint">${esc(t('settings.delugeHint'))}</p>
       <div class="grid-2">
         ${field(t('settings.delugeUrl'), text('url', dl.url, 'type="url" placeholder="http://deluge:8112"'), t('settings.delugeUrlHint'))}
-        ${field(t('login.password'), `<input name="password" type="password" autocomplete="new-password" placeholder="${esc(dl.hasPassword ? t('settings.keyStored') : '')}">`, t('settings.delugePasswordHint'))}
+        ${field(t('login.password'), secretInput('name="password" autocomplete="new-password"', dl.hasPassword), t('settings.delugePasswordHint'))}
       </div>
       <div class="grid-2">
         ${field(t('settings.transmissionLabel'), text('label', dl.label, 'placeholder="spokarr"'), t('settings.delugeLabelHint'))}
@@ -305,7 +322,7 @@ function bindDownloads() {
   bindCollapse(f);
   const read = (sec) => ({
     enabled: sec.querySelector('[name=enabled]').checked,
-    ...Object.fromEntries([...sec.querySelectorAll('input:not([type=checkbox]), select')].map((i) => [i.name, i.value])),
+    ...Object.fromEntries([...sec.querySelectorAll('input:not([type=checkbox]), select')].map((i) => [i.name, secretValue(i)])),
   });
   // Chaptarr is set up but its lists are not loaded yet: fetch them quietly, so the pickers show names
   const ch = f.querySelector('[data-client=chaptarr]');
@@ -360,7 +377,7 @@ const indexerCard = (ix = { enabled: true, categories: '3030' }) => `
     </div>
     <div class="grid-2">
       ${field(t('settings.indexerUrl'), `<input data-k="url" type="url" value="${esc(ix.url || '')}" placeholder="https://indexer.example/api">`)}
-      ${field(t('settings.apiKey'), `<input data-k="apiKey" type="password" autocomplete="off" placeholder="${esc(ix.hasApiKey ? t('settings.keyStored') : '')}">`)}
+      ${field(t('settings.apiKey'), secretInput('data-k="apiKey" autocomplete="off"', ix.hasApiKey))}
     </div>
     ${field(t('settings.indexerCategories'), `<input data-k="categories" value="${esc(ix.categories || '3030')}">`, t('settings.indexerCategoriesHint'))}
     <div class="indexer-foot">
@@ -392,10 +409,10 @@ function bindIndexers() {
   bindCollapse(f);
   const list = f.querySelector('#ixList');
   const prow = f.querySelector('#prowlarr');
-  const readProw = () => ({ enabled: prow.querySelector('[name=enabled]').checked, url: prow.querySelector('[name=url]').value, apiKey: prow.querySelector('[name=apiKey]').value, categories: prow.querySelector('[name=categories]').value });
+  const readProw = () => ({ enabled: prow.querySelector('[name=enabled]').checked, url: prow.querySelector('[name=url]').value, apiKey: secretValue(prow.querySelector('[name=apiKey]')), categories: prow.querySelector('[name=categories]').value });
   const read = (card) => ({
     id: card.dataset.id || undefined,
-    ...Object.fromEntries([...card.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value])),
+    ...Object.fromEntries([...card.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, secretValue(i)])),
     enabled: card.querySelector('[name=enabled]').checked,
   });
   prow.querySelector('[data-test]').addEventListener('click', (e) => busy(e.currentTarget, async () => {
@@ -439,7 +456,7 @@ function notifications() {
   return `<form id="f">
     ${section(t('settings.notifyLanguage'), field(t('settings.notifyLanguage'), `<select name="notifyLanguage"><option value="en" ${g.notifyLanguage !== 'de' ? 'selected' : ''}>English</option><option value="de" ${g.notifyLanguage === 'de' ? 'selected' : ''}>Deutsch</option></select>`, t('settings.notifyLanguageHint')))}
     ${svcCard('data-agent="discord"', 'discord', 'Discord', '', n.discord.enabled, `
-      ${field(t('settings.webhook'), `<input name="webhook" type="password" autocomplete="off" placeholder="${esc(n.discord.hasWebhook ? t('settings.keyStored') : 'https://discord.com/api/webhooks/…')}">`, t('settings.webhookHint'))}
+      ${field(t('settings.webhook'), secretInput('name="webhook" autocomplete="off"', n.discord.hasWebhook, 'https://discord.com/api/webhooks/…'), t('settings.webhookHint'))}
       ${events(n.discord)}
       ${testFoot(t('settings.sendTest'))}`)}
     ${svcCard('data-agent="ntfy"', 'ntfy', 'ntfy', '', n.ntfy.enabled, `
@@ -447,7 +464,7 @@ function notifications() {
         ${field(t('settings.ntfyServer'), text('server', n.ntfy.server, 'type="url" placeholder="https://ntfy.sh"'))}
         ${field(t('settings.ntfyTopic'), text('topic', n.ntfy.topic, 'placeholder="spokarr-…"'))}
       </div>
-      ${field(t('settings.ntfyToken'), `<input name="token" type="password" autocomplete="off" placeholder="${esc(n.ntfy.hasToken ? t('settings.keyStored') : '')}">`, t('settings.ntfyHint'))}
+      ${field(t('settings.ntfyToken'), secretInput('name="token" autocomplete="off"', n.ntfy.hasToken), t('settings.ntfyHint'))}
       ${events(n.ntfy)}
       ${testFoot(t('settings.sendTest'))}`)}
     ${saveBar()}
@@ -458,7 +475,7 @@ function bindNotifications() {
   bindCollapse(f);
   const read = (sec) => ({
     enabled: sec.querySelector('[name=enabled]').checked,
-    ...Object.fromEntries([...sec.querySelectorAll('input:not([type=checkbox])')].map((i) => [i.name, i.value])),
+    ...Object.fromEntries([...sec.querySelectorAll('input:not([type=checkbox])')].map((i) => [i.name, secretValue(i)])),
     events: [...sec.querySelectorAll('[data-event]')].filter((i) => i.checked).map((i) => i.dataset.event),
   });
   f.querySelectorAll('[data-agent]').forEach((sec) => sec.querySelector('[data-test]').addEventListener('click', (e) => busy(e.currentTarget, async () => {
