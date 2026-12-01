@@ -1,9 +1,9 @@
 // Audible catalog (public API, no account needed)
 import fs from 'node:fs';
 import path from 'node:path';
+import { uncache } from './util.mjs';
 import { DATA_DIR, state } from './store.mjs';
 import { cached, fetchJson, log, logWarn, norm, realAuthors, stripHtml, UserError } from './util.mjs';
-import { uncache } from './util.mjs';
 
 export const REGIONS = {
   us: { host: 'api.audible.com', abs: 'audible', lang: 'english' },
