@@ -114,6 +114,8 @@ const LANG_TOKENS = {
 const LANG_CODES = { german: ['DE'], english: ['EN'], french: ['FR'], italian: ['IT'], spanish: ['ES'], japanese: ['JP'], turkish: ['TR'] };
 // Typical words of an English release name ("11/22/63: A Novel (Unabridged) By Stephen King")
 const ENGLISH_WORDS = /\b(the|and|of|by|novel|unabridged|abridged|narrated)\b/;
+// Parts of a name that are not the surname ("Felix von Manteuffel", "Dick van Dyke")
+const NAME_PARTICLES = new Set(['von', 'vom', 'van', 'der', 'den', 'del', 'della', 'des', 'zum', 'zur', 'ter', 'ten']);
 // Words that do not make a title distinctive (articles, "and", "of" …)
 const STOPWORDS = new Set(['the', 'a', 'an', 'and', 'of', 'to', 'in', 'on', 'der', 'die', 'das', 'und', 'ein', 'eine', 'von', 'im', 'le', 'la', 'les', 'el', 'il']);
 
@@ -133,14 +135,19 @@ export function scoreRelease(book, rel) {
   if (hit < 0.75) minus.push('title_mismatch');
 
   const authWords = book.authors.flatMap((x) => norm(x).split(' ')).filter((w) => w.length > 2);
-  const narrWords = book.narrators.flatMap((x) => norm(x).split(' ')).filter((w) => w.length > 2);
-  // Words the narrator shares with the author ("Michael Ende" reading "Momo") are in almost every
+  // A narrator counts by surname. Any word of the name was too little: "Felix von Manteuffel" matched
+  // the "von" of "gelesen von Rufus Beck", and first names are shared by many readers (#22).
+  const narrNames = book.narrators.map((x) => norm(x).split(' ').filter((w) => w.length > 2 && !NAME_PARTICLES.has(w)).pop()).filter(Boolean);
+  // Surnames the narrator shares with the author ("Michael Ende" reading "Momo") are in almost every
   // release name, so they prove nothing. An author reading their own book only counts with an
   // explicit "read by" / "gelesen von" / "Autorenlesung".
-  const ownNarr = narrWords.filter((w) => !authWords.includes(w));
+  const ownNarr = narrNames.filter((w) => !authWords.includes(w));
   const readMarker = /\b(read by|narrated by|gelesen von|gesprochen von|autorenlesung|liest)\b/.test(n);
-  const narratorHit = ownNarr.length ? ownNarr.some((w) => words.has(w)) : narrWords.length > 0 && readMarker && narrWords.some((w) => words.has(w));
-  if (narratorHit) { s += 25; plus.push('narrator'); }
+  const narratorHit = ownNarr.length ? ownNarr.some((w) => words.has(w)) : narrNames.length > 0 && readMarker && narrNames.some((w) => words.has(w));
+  // In an edition read by a whole cast, one of its readers in a release name says little: the same
+  // person often recorded a different, single-voice edition of the book
+  const cast = book.narrators.length >= 4;
+  if (narratorHit) { s += cast ? 10 : 25; plus.push('narrator'); }
   const authorHit = authWords.some((w) => words.has(w));
   if (authorHit) { s += 5; plus.push('author'); }
   // A short title ("The Knot", "Momo") is contained in many other names ("Untying the Knot"), so the
@@ -160,11 +167,12 @@ export function scoreRelease(book, rel) {
   if (named.includes(bookLang)) { s += 10; plus.push('language'); }
   else if ((bookLang !== 'english' && looksEnglish) || named.some((l) => l !== bookLang)) { s -= 50; minus.push('wrong_language'); }
 
-  const isDrama = (t) => /\bh(?:oe|o)?rspiel\b|\bhoorspel\b|full cast|dramati[sz](?:ed|ation)|audio drama|radio (?:drama|play|adapt\w*)|\bbbc radio\b/.test(t);
+  const isDrama = (t) => /\bh(?:oe|o)?rspiel\b|\bhoorspel\b|full cast|voller besetzung|mit verteilten rollen|dramati[sz](?:ed|ation)|audio drama|radio (?:drama|play|adapt\w*)|\bbbc radio\b/.test(t);
   const wantDrama = book.drama === true || isDrama(norm(book.title + ' ' + book.subtitle));
   if (isDrama(n) && !wantDrama) { s -= 30; minus.push('drama'); }
-  // A manual request for a radio play: readings are shown, but the play is preferred
-  if (book.drama === true) { if (isDrama(n)) { s += 15; plus.push('drama'); } else { s -= 20; minus.push('not_drama'); } }
+  // A radio play or full-cast edition (manual request, or named so in the title: "Hörbuch mit voller
+  // Besetzung"): readings are shown, but releases of that kind are preferred (#22)
+  if (wantDrama) { if (isDrama(n)) { s += 15; plus.push('drama'); } else { s -= 20; minus.push('not_drama'); } }
   const unabr = /\bungekuerzt\b|\bunabridged\b/.test(n);
   const abr = !unabr && /\bgekuerzt\b|\babridged\b/.test(n);
   if (unabr && !book.abridged) { s += 5; plus.push('unabridged'); }
@@ -176,6 +184,11 @@ export function scoreRelease(book, rel) {
     else if (mbPerMin > 4) { s -= 10; minus.push('too_large'); }
   }
   if (rel.protocol === 'torrent' && rel.seeders === 0) { s -= 40; minus.push('no_seeders'); }
+  // Posted before this edition came out, so it is another one (a few days' grace for time zones and
+  // early releases). Ranked down, not ruled out: Audible sometimes dates an old recording anew (#22).
+  const posted = Date.parse(rel.pubDate || '');
+  const out = /^\d{4}-\d{2}-\d{2}/.test(book.release || '') ? Date.parse(book.release.slice(0, 10)) : NaN;
+  if (posted && out && posted < out - 3 * 864e5) { s -= 30; minus.push('older_than_edition'); }
   // Manual requests for one particular reading ("Nigel Planer"): without the narrator in the release
   // name it is most likely the current edition – shown, but never picked automatically
   const narratorMissing = book.requireNarrator && !plus.includes('narrator');
