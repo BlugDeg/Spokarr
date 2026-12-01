@@ -70,6 +70,14 @@ export const GERMAN_TRANSLIT = (s) => s.replace(/ä/g, 'ae').replace(/ö/g, 'oe'
   .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss');
 export const norm = (s) => GERMAN_TRANSLIT(String(s || '')).normalize('NFKD').replace(/[̀-ͯ]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Series names can differ in symbols alone ("Die drei ???" and "Die drei !!!", two different series):
+// norm() drops them, so these few are kept in the key. Case, dashes, dots and apostrophes still do not
+// count, so every name without them compares as before (#38).
+const SERIES_MARKS = /[?!&+#]/g;
+export const seriesKey = (s) => {
+  const marks = (String(s || '').match(SERIES_MARKS) || []).join('');
+  return marks ? `${norm(s)} ${marks}` : norm(s);
+};
 // Edition notes that never appear in release names ("Narrated by …", "Gesprochen von …", "(Unabridged)")
 const EDITION_SUFFIX = /\s*[-–:|]\s*(narrated|read by|unabridged|abridged|dramati[sz]ed|gesprochen|gelesen|ungekürzt|gekürzt|die ungekürzte|das hörspiel|hörspiel|hörbuch|lu par|letto da|narrado).*$/i;
 // Audible lists translators and preface writers among the authors ("Nadine Gassie — Translator")
