@@ -252,10 +252,18 @@ function send(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 }
-async function readBody(req) {
-  let b = '';
-  for await (const c of req) { b += c; if (b.length > 2e5) throw new UserError('too_large', {}, 413); }
-  try { return JSON.parse(b || '{}'); } catch { throw new UserError('invalid_json'); }
+// The body is collected as bytes and decoded once: decoding each chunk on its own broke a character
+// (ä, é, 日) that was split between two chunks. The limit is in bytes, per route (#47).
+const MAX_BODY = 200e3;
+async function readBody(req, max = MAX_BODY) {
+  const parts = [];
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > max) throw new UserError('too_large', {}, 413);
+    parts.push(c);
+  }
+  try { return JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch { throw new UserError('invalid_json'); }
 }
 
 const routes = [];
@@ -351,7 +359,8 @@ route('GET', '/api/me/lists', USER, async ({ user }) => {
 });
 route('PUT', '/api/me/lists', USER, ({ user, body }) => setLists(user, body));
 route('POST', '/api/me/lists/hardcover/sync', USER, ({ user }) => syncHardcover(user));
-route('POST', '/api/me/lists/goodreads', USER, ({ user, body }) => importGoodreads(user, body.rows));
+// up to 3000 rows (importGoodreads): about 1.5 MB for a big export, more than the usual limit
+route('POST', '/api/me/lists/goodreads', { ...USER, maxBody: 4e6 }, ({ user, body }) => importGoodreads(user, body.rows));
 route('DELETE', /^\/api\/me\/lists\/([a-z0-9]+)$/, USER, async ({ m, user }) => { await removeFromList(user, m[1]); return { ok: true }; });
 
 // ---------- Catalog ----------
@@ -558,7 +567,7 @@ const server = http.createServer(async (req, res) => {
         if (r.opts.auth && !user) throw new UserError('unauthorized', {}, 401);
         if (r.opts.admin && user.role !== 'admin') throw new UserError('forbidden', {}, 403);
         if (r.opts.perm && !can(user, r.opts.perm)) throw new UserError('forbidden', {}, 403);
-        const body = mutating ? await readBody(req) : {};
+        const body = mutating ? await readBody(req, r.opts.maxBody) : {};
         const out = await r.handler({ req, res, url, m, user, body });
         if (res.headersSent) return; // the handler answered itself (redirect)
         return send(res, 200, out);
