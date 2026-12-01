@@ -200,7 +200,15 @@ const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese', 
 
 /** The book behind an id: from Audible, or the stored manual entry. */
 export async function bookFor(asin) {
-  if (!isManualId(asin)) return getBook(asin);
+  if (!isManualId(asin)) {
+    return getBook(asin).catch((e) => {
+      // Gone from the store (delisted, or not sold in a newly chosen region): a request still has the
+      // whole book, so its page and release list keep working (#131).
+      const stored = e.code === 'book_not_found' && state.requests.find((x) => x.asin === asin && x.book?.title)?.book;
+      if (stored) return stored;
+      throw e;
+    });
+  }
   const r = state.requests.find((x) => x.asin === asin && x.book?.manual);
   if (!r) throw new UserError('book_not_found', {}, 404);
   return r.book;
