@@ -23,7 +23,8 @@ async function readJson(name, fallback, { disposable = false } = {}) {
     if (e.code === 'ENOENT') return fallback;
     throw new Error(`${f} cannot be read (${e.message}). Check its owner and permissions, then restart.`);
   }
-  try { return JSON.parse(text); } catch (e) {
+  // a byte order mark, as some editors on Windows save it, is not a reason to stop
+  try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) {
     // named after the content: a restart loop (Docker, Kubernetes) keeps one copy instead of one per start
     const copy = `${f}.corrupt-${crypto.createHash('sha256').update(text).digest('hex').slice(0, 8)}`;
     await fs.copyFile(f, copy);

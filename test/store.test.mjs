@@ -42,6 +42,13 @@ test('settings.json with a typo stops the start and is kept, with a copy', () =>
   assert.equal(fs.readdirSync(dir).filter((f) => f.includes('.corrupt-')).length, 1);
 });
 
+test('a settings.json saved with a byte order mark is read as it is', () => {
+  const { result, read, copies } = load({ 'settings.json': '\uFEFF{ "abs": { "url": "http://abs:13378", "apiKey": "KEEP" } }', 'requests.json': '\uFEFF[]' });
+  assert.equal(result.ok, true, result.error);
+  assert.match(read('settings.json'), /KEEP/);
+  assert.equal(copies.length, 0);
+});
+
 test('an empty requests.json (power cut) stops the start instead of losing every request', () => {
   const { result, read } = load({ 'requests.json': '' });
   assert.equal(result.ok, false);
