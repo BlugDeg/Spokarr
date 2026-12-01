@@ -21,7 +21,9 @@ const seriesLinks = (series) => (series || []).map((s) => `<a href="${listLink('
 
 export async function pageBook(asin) {
   view().innerHTML = `<div class="detail"><div class="detail-inner"><div class="detail-cover skel"></div><div class="detail-info"><div class="skel" style="height:40px;width:70%"></div><div class="skel" style="height:20px;width:40%;margin-top:14px"></div></div></div></div>`;
+  const here = location.hash;
   const b = await api('/api/book/' + asin);
+  if (location.hash !== here) return; // the user moved on while it loaded (#116)
   render(b);
   if (isActive(b)) timer = setTimeout(() => refresh(asin), 5000);
 }
