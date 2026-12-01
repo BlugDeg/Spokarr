@@ -54,8 +54,11 @@ export async function nzbgetStatus(ref) {
   const groups = await nzbget('listgroups', [0]);
   const g = (groups || []).find((x) => x.NZBID === id);
   if (g) {
-    const total = Number(g.FileSizeMB) || 0;
-    const left = Number(g.RemainingSizeMB) || 0;
+    // paused files (the par2 repair volumes NZBGet only loads when needed) are left out, as in NZBGet's
+    // own web UI: otherwise progress stops at 80-90 % and the ETA counts data never downloaded (#69)
+    const paused = Number(g.PausedSizeMB) || 0;
+    const total = Math.max(0, (Number(g.FileSizeMB) || 0) - paused);
+    const left = Math.max(0, (Number(g.RemainingSizeMB) || 0) - paused);
     const progress = total ? Math.round(((total - left) / total) * 1000) / 10 : 0;
     const post = /^(PP_|LOADING_PARS|VERIFYING|REPAIRING|RENAMING|UNPACKING|MOVING|EXECUTING|PP_FINISHED)/.test(g.Status);
     const st = await nzbget('status').catch(() => null);
