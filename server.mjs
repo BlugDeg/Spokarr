@@ -550,7 +550,7 @@ const server = http.createServer(async (req, res) => {
       const mutating = req.method !== 'GET' && req.method !== 'HEAD';
       // Cross-site form posts cannot send JSON – this blocks CSRF together with SameSite cookies
       if (mutating && !String(req.headers['content-type'] || '').startsWith('application/json')) throw new UserError('invalid_request', {}, 415);
-      const user = sessionUser(req);
+      const user = sessionUser(req, res);
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = typeof r.pattern === 'string' ? (r.pattern === p ? [p] : null) : p.match(r.pattern);

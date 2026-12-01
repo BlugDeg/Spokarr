@@ -35,7 +35,7 @@ function parseCookies(req) {
 }
 const hash = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
-export function sessionUser(req) {
+export function sessionUser(req, res) {
   const token = parseCookies(req)[COOKIE];
   if (!token) return null;
   const s = state.sessions[hash(token)];
@@ -43,7 +43,13 @@ export function sessionUser(req) {
   const u = state.users.find((x) => x.id === s.userId);
   if (!u || u.disabled) return null;
   // sliding expiry, written at most once a day
-  if (s.expires - Date.now() < (SESSION_DAYS - 1) * 864e5) { s.expires = Date.now() + SESSION_DAYS * 864e5; save.sessions(); }
+  if (s.expires - Date.now() < (SESSION_DAYS - 1) * 864e5) {
+    s.expires = Date.now() + SESSION_DAYS * 864e5;
+    save.sessions();
+    // the browser cookie needs the new lifetime as well: it kept the Max-Age of the sign-in and signed
+    // active users out after 30 days (#75)
+    res?.setHeader('Set-Cookie', cookieHeader(req, token, SESSION_DAYS * 86400));
+  }
   return u;
 }
 
