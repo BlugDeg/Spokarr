@@ -266,6 +266,9 @@ export async function createRequest(user, asin) {
 async function submitRequest(user, asin, book, guid = null) {
   let req = state.requests.find((r) => r.asin === asin);
   if (req && !['declined', 'not_found', 'failed'].includes(req.status)) throw new UserError('already_requested', {}, 409);
+  // An approved request that is still searched again on its own (a pre-order, or "not found" with search
+  // again on) is not over: asking again would hand it to someone else and drop the approval (#133).
+  if (req && nextSearchAt(req)) throw new UserError('already_requested', {}, 409);
   const now = new Date().toISOString();
   if (req) delete req.source;
   if (!req) {
