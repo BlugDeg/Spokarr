@@ -66,3 +66,10 @@ test('other routes keep the small limit', async () => {
   const r = await post('/api/me/follows', { kind: 'author', name: 'x'.repeat(300e3) });
   assert.equal(r.status, 413);
 });
+
+test('the errors of the body check have texts in English and German', () => {
+  const src = fs.readFileSync(path.join(root, 'public/i18n.js'), 'utf8');
+  for (const key of ['err.too_large', 'err.invalid_json', 'err.invalid_request']) {
+    assert.equal(src.split(`'${key}':`).length - 1, 2, key);
+  }
+});
