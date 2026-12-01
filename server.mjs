@@ -478,11 +478,17 @@ route('POST', /^\/api\/invite\/([a-f0-9]+)$/, PUBLIC_ROUTE, async ({ req, res, m
 // ---------- Settings ----------
 route('GET', '/api/settings', ADMIN, () => ({ ...mask(state.settings), regions: Object.keys(REGIONS), effectiveLanguage: contentLanguage(), events: EVENTS, latest: latestRelease() }));
 route('PUT', '/api/settings', ADMIN, async ({ body }) => {
+  const updateWasOn = state.settings.general.updateCheck !== false;
   applySettings(body);
   await save.settings();
   // Genres just switched on? Fetch the tree in the background instead of on the first page view.
   if ((state.settings.general.discoverGenres || []).length) setTimeout(() => warmGenres(), 500);
-  if (state.settings.general.updateCheck !== false && !latestRelease()) await checkUpdateNow();
+  // Waited for only right after the check was switched on, so the page can show the result. Otherwise
+  // it runs in the background: without access to GitHub, every save waited 15 s for it (#100)
+  if (state.settings.general.updateCheck !== false && !latestRelease()) {
+    if (updateWasOn) checkUpdateNow();
+    else await checkUpdateNow();
+  }
   return { ...mask(state.settings), regions: Object.keys(REGIONS), effectiveLanguage: contentLanguage(), events: EVENTS, latest: latestRelease() };
 });
 route('POST', '/api/settings/test/abs', ADMIN, async ({ body }) => {
