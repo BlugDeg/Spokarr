@@ -112,7 +112,7 @@ async function retrySearches() {
   if (Date.now() - lastRetry < 5 * 60e3) return;
   lastRetry = Date.now();
   // a few per round, so a long list does not keep the indexers busy
-  const due = state.requests.filter((r) => { const t = nextSearchAt(r); return t && t <= Date.now(); }).slice(0, 5);
+  const due = state.requests.filter((r) => { const t = nextSearchAt(r); return t && t <= Date.now() && !starting.has(r.id); }).slice(0, 5);
   for (const req of due) {
     try {
       await startDownload(req);
@@ -129,7 +129,36 @@ async function retrySearches() {
   if (due.length) await save.requests();
 }
 
+// A request whose search or hand-off to the client failed. It has to stay requestable: without a status
+// it would be "already requested" forever, and "downloading" with nothing in a client is never polled.
+const stranded = (req) => !req.status || (req.status === 'downloading' && !req.download);
+function markFailed(req, error) {
+  Object.assign(req, { status: 'failed', progress: 0, download: null, eta: '', stalled: false,
+    message: msg('download_failed', { error }), updatedAt: new Date().toISOString() });
+}
+
+// Requests whose search is running right now. The background retry, a second click on approve, or a
+// person requesting the book again could otherwise overlap, and both searches sent a download: the
+// request followed only the second, the first was never imported (#82).
+const starting = new Set();
 async function startDownload(req, guid) {
+  // before the try: a refused second start must not mark the running one as failed
+  if (starting.has(req.id)) throw new UserError('already_requested', {}, 409);
+  starting.add(req.id);
+  try {
+    await searchAndStart(req, guid);
+  } catch (e) {
+    if (stranded(req)) {
+      markFailed(req, e.message);
+      await save.requests();
+    }
+    throw e;
+  } finally {
+    starting.delete(req.id);
+  }
+}
+
+async function searchAndStart(req, guid) {
   guid = guid || req.chosenGuid || null;
   req.searchedAt = new Date().toISOString();
   // A pre-order has no release yet: wait for the release date instead of searching
@@ -366,7 +395,16 @@ async function importDownload(req, storage, keepSource) {
     else { await fs.mkdir(dest, { recursive: true }); await linkOrCopy(storage, path.join(dest, path.basename(storage))); }
   } else {
     try {
-      await fs.rename(storage, dest);
+      // SABnzbd reports a job that unpacks to a single file as that file, not the job folder.
+      // Renaming it to dest would leave a file where the book folder belongs, so it moves into
+      // the folder instead, as in the keepSource and EXDEV paths.
+      if ((await fs.stat(storage)).isDirectory()) await fs.rename(storage, dest);
+      else {
+        await fs.mkdir(dest, { recursive: true });
+        await fs.rename(storage, path.join(dest, path.basename(storage)));
+        // the job folder is empty now; rmdir only removes it if nothing else is left
+        await fs.rmdir(path.dirname(storage)).catch(() => {});
+      }
     } catch (e) {
       // Downloads and library are two separate NFS exports, so rename() fails
       // with EXDEV. Copy the content and remove the source afterwards.
@@ -389,6 +427,9 @@ async function importDownload(req, storage, keepSource) {
     description: book.summary || null, asin: book.manual ? null : book.asin, language: book.language || null,
     abridged: book.abridged, explicit: false, tags: [], chapters: [],
   };
+  // A torrent's own metadata.json is a hardlink to the seeding file: writing into it would change the
+  // torrent's data on disk (bad pieces, a recheck finds it incomplete). A new file is written instead (#96)
+  await fs.rm(path.join(dest, 'metadata.json'), { force: true });
   await fs.writeFile(path.join(dest, 'metadata.json'), JSON.stringify(meta, null, 2));
   if (book.cover && !fss.existsSync(path.join(dest, 'cover.jpg'))) {
     try {
@@ -453,6 +494,33 @@ async function retryUnlinked() {
   }
 }
 
+/**
+ * Requests that a restart cut off mid-way, or that older versions left stranded. "processing" is only
+ * ever set within one poll, so on the first poll after a start it means the import was interrupted.
+ * Returns whether anything changed.
+ */
+export function recoverInterrupted() {
+  let changed = false;
+  const now = new Date().toISOString();
+  for (const req of state.requests) {
+    if (req.status === 'processing') {
+      changed = true;
+      // imported already: retryUnlinked() links it in Audiobookshelf
+      if (req.path) Object.assign(req, { status: 'available', message: msg('not_scanned_yet'), updatedAt: now });
+      // otherwise ask the client again; a finished download is imported once more
+      else if (req.download) Object.assign(req, { status: 'downloading', message: null, updatedAt: now });
+      else markFailed(req, 'interrupted by a restart');
+      log('Interrupted import picked up again:', req.book?.title, '→', req.status);
+    } else if (stranded(req)) {
+      changed = true;
+      markFailed(req, req.status ? 'no download in the client' : 'the request could not be started');
+      log('Stranded request marked as failed:', req.book?.title);
+    }
+  }
+  return changed;
+}
+
+let recovered = false;
 let polling = false;
 export async function poll() {
   if (polling) return;
@@ -461,6 +529,10 @@ export async function poll() {
     for (const req of state.requests) {
       // requests from 0.2.x only knew SABnzbd
       if (req.status === 'downloading' && req.nzo && !req.download) req.download = { client: 'sab', ref: req.nzo };
+    }
+    if (!recovered) {
+      recovered = true;
+      if (recoverInterrupted()) await save.requests();
     }
     await retryUnlinked();
     await retrySearches();
@@ -508,11 +580,15 @@ export async function poll() {
       } else if (st.state === 'done') {
         req.status = 'processing';
         req.progress = 100;
+        // a path left from an earlier import would make recoverInterrupted() skip this one
+        delete req.path;
         await save.requests();
         try {
           // Chaptarr imports on its own – the book is already in the library
           if (st.imported) req.path = st.path;
           else await importDownload(req, st.path, !!st.keep);
+          // the files are in the library now: after a restart only the Audiobookshelf link is left to do
+          await save.requests();
           const ok = await linkInAbs(req);
           req.status = 'available';
           req.message = ok ? null : msg('not_scanned_yet');

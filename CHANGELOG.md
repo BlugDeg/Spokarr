@@ -3,6 +3,29 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.1] – 2026-12-01
+
+### Fixed
+- A data file that is not valid JSON (hand-edited with a typo, empty after a power cut) was treated as
+  missing, and the next save wrote the empty default over it: settings, requests or accounts were gone.
+  Spokarr now keeps a copy (`*.corrupt-…`) and stops with a clear message instead. A byte order mark is
+  accepted, `sessions.json` is simply started anew, and files are flushed to disk before they replace the
+  old ones (#34, #35 by @mattmattox).
+- Requests can no longer get stuck: a request whose search or hand-off to the download client failed is
+  marked failed and can be requested again, and a restart during an import picks the import up again
+  instead of leaving it in "processing" forever (#25, #26, #27, #29 by @mattmattox).
+- A request is searched only once at a time, so a background retry overlapping with an approve or a
+  second request no longer downloads the book twice (#82, #83 by @mattmattox).
+- Torrent imports no longer write `metadata.json` through the hardlink into the seeding torrent's own
+  file (#96, #97 by @mattmattox).
+- Active users were signed out 30 days after signing in: the session was extended, the browser cookie
+  was not. It is renewed now (#75, #76 by @mattmattox).
+- A stored password, API key, token or webhook can be removed again (*Remove* next to the field) (#88,
+  #89 by @mattmattox).
+- A usenet download that unpacks to a single file is moved into the book folder instead of being renamed
+  to it (`ENOTDIR`) (#24, #77 by @jcam2803).
+- `npm test` runs the new test suite.
+
 ## [0.14.0] – 2026-11-29
 
 ### Added

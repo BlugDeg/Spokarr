@@ -550,7 +550,7 @@ const server = http.createServer(async (req, res) => {
       const mutating = req.method !== 'GET' && req.method !== 'HEAD';
       // Cross-site form posts cannot send JSON – this blocks CSRF together with SameSite cookies
       if (mutating && !String(req.headers['content-type'] || '').startsWith('application/json')) throw new UserError('invalid_request', {}, 415);
-      const user = sessionUser(req);
+      const user = sessionUser(req, res);
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = typeof r.pattern === 'string' ? (r.pattern === p ? [p] : null) : p.match(r.pattern);
@@ -589,7 +589,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-await loadState();
+try {
+  await loadState();
+} catch (e) {
+  // a data file that cannot be read: stop rather than start empty and overwrite it on the next save
+  logError(e.message);
+  process.exit(1);
+}
 server.listen(PORT, () => {
   log(`Spokarr ${VERSION} listening on port ${PORT} (Audible ${state.settings.general.region}, language ${contentLanguage()})`);
   // Only warm up when genres are in use - see warmGenres().

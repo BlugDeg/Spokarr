@@ -1,7 +1,8 @@
 // Persistent state: settings, users, sessions and requests as JSON files in DATA_DIR
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { initLog, log, randomId, trimUrl } from './util.mjs';
+import { initLog, log, logWarn, randomId, trimUrl } from './util.mjs';
 
 const env = process.env;
 export const DATA_DIR = env.DATA_DIR || '/data';
@@ -9,15 +10,43 @@ export const DATA_DIR = env.DATA_DIR || '/data';
 export const LIBRARY_DIR = env.LIBRARY_DIR || '/audiobooks';
 
 const files = {};
-async function readJson(name, fallback) {
-  try { return JSON.parse(await fs.readFile(path.join(DATA_DIR, name), 'utf8')); } catch { return fallback; }
+/**
+ * Reads a JSON file; `fallback` only when it does not exist yet. A file that exists but cannot be read
+ * (hand-edited with a typo, empty after a power cut) used to count as missing, and the next save wrote
+ * the empty default over it: settings, requests or accounts were gone (#34). It is now copied aside, and
+ * unless the data is disposable (`disposable`, e.g. sessions) Spokarr stops with a clear message.
+ */
+async function readJson(name, fallback, { disposable = false } = {}) {
+  const f = path.join(DATA_DIR, name);
+  let text;
+  try { text = await fs.readFile(f, 'utf8'); } catch (e) {
+    if (e.code === 'ENOENT') return fallback;
+    throw new Error(`${f} cannot be read (${e.message}). Check its owner and permissions, then restart.`);
+  }
+  // a byte order mark, as some editors on Windows save it, is not a reason to stop
+  try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) {
+    // named after the content: a restart loop (Docker, Kubernetes) keeps one copy instead of one per start
+    const copy = `${f}.corrupt-${crypto.createHash('sha256').update(text).digest('hex').slice(0, 8)}`;
+    await fs.copyFile(f, copy);
+    const why = text.trim() ? e.message : 'the file is empty';
+    if (disposable) { logWarn(`${name} is not valid JSON (${why}) – starting without it, a copy is in ${copy}`); return fallback; }
+    throw new Error(`${f} is not valid JSON (${why}). Spokarr stops instead of overwriting it. `
+      + `A copy is in ${copy}. Fix the file, or put back a backup, then restart.`);
+  }
 }
 function writer(name, get) {
   let chain = Promise.resolve();
   return () => {
     chain = chain.then(async () => {
       const f = path.join(DATA_DIR, name);
-      await fs.writeFile(f + '.tmp', JSON.stringify(get(), null, 2), { mode: 0o600 });
+      // flushed to disk before the rename, so a power cut cannot leave an empty file behind
+      const fh = await fs.open(f + '.tmp', 'w', 0o600);
+      try {
+        await fh.writeFile(JSON.stringify(get(), null, 2));
+        await fh.sync();
+      } finally {
+        await fh.close();
+      }
       await fs.rename(f + '.tmp', f);
     }).catch((e) => log(`Saving ${name} failed:`, e.message));
     return chain;
@@ -175,7 +204,8 @@ export async function loadState() {
     : seed;
   if (!stored) { await save.settings(); log('Created settings.json from environment variables'); }
   state.users = await readJson('users.json', []);
-  state.sessions = await readJson('sessions.json', {});
+  // sessions are disposable: the worst case is that everyone signs in again
+  state.sessions = await readJson('sessions.json', {}, { disposable: true });
   state.requests = await readJson('requests.json', []);
   state.invites = await readJson('invites.json', []);
   state.follows = await readJson('follows.json', []);
