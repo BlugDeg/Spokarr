@@ -112,7 +112,7 @@ async function retrySearches() {
   if (Date.now() - lastRetry < 5 * 60e3) return;
   lastRetry = Date.now();
   // a few per round, so a long list does not keep the indexers busy
-  const due = state.requests.filter((r) => { const t = nextSearchAt(r); return t && t <= Date.now(); }).slice(0, 5);
+  const due = state.requests.filter((r) => { const t = nextSearchAt(r); return t && t <= Date.now() && !starting.has(r.id); }).slice(0, 5);
   for (const req of due) {
     try {
       await startDownload(req);
@@ -137,7 +137,14 @@ function markFailed(req, error) {
     message: msg('download_failed', { error }), updatedAt: new Date().toISOString() });
 }
 
+// Requests whose search is running right now. The background retry, a second click on approve, or a
+// person requesting the book again could otherwise overlap, and both searches sent a download: the
+// request followed only the second, the first was never imported (#82).
+const starting = new Set();
 async function startDownload(req, guid) {
+  // before the try: a refused second start must not mark the running one as failed
+  if (starting.has(req.id)) throw new UserError('already_requested', {}, 409);
+  starting.add(req.id);
   try {
     await searchAndStart(req, guid);
   } catch (e) {
@@ -146,6 +153,8 @@ async function startDownload(req, guid) {
       await save.requests();
     }
     throw e;
+  } finally {
+    starting.delete(req.id);
   }
 }
 
