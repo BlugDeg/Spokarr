@@ -9,7 +9,7 @@ import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload }
 import { chaptarrEnabled, chaptarrSearchAgain, sendToChaptarr } from './chaptarr.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, firstAuthor, log, logWarn, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
+import { cleanTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -383,8 +383,9 @@ export async function flattenSingleFolder(dest) {
 async function importDownload(req, storage, keepSource) {
   const book = req.book;
   const authors = realAuthors(book.authors);
-  const author = safeName(authors[0] || 'Unknown');
-  const title = safeName(cleanTitle(book.title));
+  // folder names within the 255-byte limit, with room for a " (12)" suffix
+  const author = fitBytes(safeName(authors[0] || 'Unknown'), 240);
+  const title = fitBytes(safeName(cleanTitle(book.title)), 240);
   let dest = path.join(LIBRARY_DIR, author, title);
   for (let i = 2; fss.existsSync(dest); i++) dest = path.join(LIBRARY_DIR, author, `${title} (${i})`);
   await fs.mkdir(path.dirname(dest), { recursive: true });

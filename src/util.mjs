@@ -90,6 +90,20 @@ export const stripHtml = (s) => String(s || '').replace(/<br\s*\/?>/gi, '\n').re
 export const decodeXml = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<')
   .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").trim();
 export const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
+/**
+ * Cut a name to at most `max` bytes in UTF-8, at a character boundary. File systems limit a name to
+ * 255 bytes, not characters: 100 Japanese characters are already 300 bytes (#49).
+ */
+export function fitBytes(s, max) {
+  let out = '';
+  let size = 0;
+  for (const ch of String(s)) {
+    size += Buffer.byteLength(ch);
+    if (size > max) return out.trimEnd();
+    out += ch;
+  }
+  return out;
+}
 
 export async function fetchJson(url, opts = {}, timeout = 20000) {
   const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(timeout) });
