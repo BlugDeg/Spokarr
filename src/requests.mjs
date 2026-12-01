@@ -366,7 +366,16 @@ async function importDownload(req, storage, keepSource) {
     else { await fs.mkdir(dest, { recursive: true }); await linkOrCopy(storage, path.join(dest, path.basename(storage))); }
   } else {
     try {
-      await fs.rename(storage, dest);
+      // SABnzbd reports a job that unpacks to a single file as that file, not the job folder.
+      // Renaming it to dest would leave a file where the book folder belongs, so it moves into
+      // the folder instead, as in the keepSource and EXDEV paths.
+      if ((await fs.stat(storage)).isDirectory()) await fs.rename(storage, dest);
+      else {
+        await fs.mkdir(dest, { recursive: true });
+        await fs.rename(storage, path.join(dest, path.basename(storage)));
+        // the job folder is empty now; rmdir only removes it if nothing else is left
+        await fs.rmdir(path.dirname(storage)).catch(() => {});
+      }
     } catch (e) {
       // Downloads and library are two separate NFS exports, so rename() fails
       // with EXDEV. Copy the content and remove the source afterwards.
