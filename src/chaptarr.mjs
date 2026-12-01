@@ -65,6 +65,8 @@ function isTitleWithSubtitle(title, candTitle) {
   return !!want && have.startsWith(want) && /^(\s*[:–—]|\s+-\s|,\s+or\s)/.test(have.slice(want.length));
 }
 
+const NAME_SUFFIX = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'phd']);
+
 /**
  * How well a Chaptarr lookup result fits the requested book: the author has to match, then the title
  * words. Extra words count against it, so "… Student Workbook" or "Summary of …" lose against the
@@ -73,7 +75,8 @@ function isTitleWithSubtitle(title, candTitle) {
 export function matchScore(book, cand) {
   const candAuthor = norm(cand.author?.authorName || '');
   const authorOk = (book.authors || []).some((a) => {
-    const parts = norm(a).split(' ').filter((w) => w.length > 1);
+    // a name suffix is not the surname: "Kurt Vonnegut Jr." in a reading list is "Kurt Vonnegut" on Audible (#114)
+    const parts = norm(a).split(' ').filter((w) => w.length > 1 && !NAME_SUFFIX.has(w));
     const last = parts[parts.length - 1];
     return last && candAuthor.split(' ').includes(last);
   });
