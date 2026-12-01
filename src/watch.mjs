@@ -128,9 +128,13 @@ const WANT_TO_READ = `query WantToRead($offset: Int!) {
   } }
 }`;
 
+// "Want to Read" is read in pages of 100, up to HARDCOVER_MAX books. `complete` says whether the end
+// of the list was reached: only then can a book missing from it have been taken off (#51).
+const HARDCOVER_MAX = 10000;
 async function hardcoverBooks(token) {
   const out = [];
-  for (let offset = 0; offset < 2000; offset += 100) {
+  out.complete = false;
+  for (let offset = 0; offset < HARDCOVER_MAX; offset += 100) {
     let r;
     try {
       r = await fetch(HARDCOVER, {
@@ -152,8 +156,9 @@ async function hardcoverBooks(token) {
       if (!b?.id || !b.title) continue;
       out.push({ id: `hc:${b.id}`, title: b.title, author: b.contributions?.[0]?.author?.name || '' });
     }
-    if (page.length < 100) break;
+    if (page.length < 100) { out.complete = true; break; }
   }
+  if (!out.complete) log(`Hardcover: "Want to Read" has more than ${HARDCOVER_MAX} books, only the newest ${HARDCOVER_MAX} were read`);
   return out;
 }
 
@@ -184,8 +189,8 @@ export async function syncHardcover(user) {
   try {
     const rows = await hardcoverBooks(hc.token);
     const { added, keep } = addToList(user, 'hardcover', rows);
-    // books taken off "Want to Read" leave the list
-    state.lists = state.lists.filter((x) => !(x.userId === user.id && x.source === 'hardcover' && !keep.has(x.extId)));
+    // books taken off "Want to Read" leave the list – known only when the whole list was read
+    if (rows.complete) state.lists = state.lists.filter((x) => !(x.userId === user.id && x.source === 'hardcover' && !keep.has(x.extId)));
     Object.assign(hc, { syncedAt: new Date().toISOString(), error: null });
     if (added) log(`Hardcover: ${added} new book(s) on the list of ${user.username}`);
   } catch (e) {
