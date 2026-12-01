@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, state } from './store.mjs';
-import { cached, fetchJson, log, logWarn, norm, realAuthors, stripHtml, UserError } from './util.mjs';
+import { cached, fetchJson, log, logWarn, norm, realAuthors, stripHtml, uncache, UserError } from './util.mjs';
 
 export const REGIONS = {
   us: { host: 'api.audible.com', abs: 'audible', lang: 'english' },
@@ -391,15 +391,25 @@ function rawRowDefs(sortOverride = '') {
   ];
 }
 
+const DISCOVER_ERROR_TTL = 60e3;
+
 export async function discoverRows(sortOverride = '') {
   const g = state.settings.general;
   const limit = g.rowItems || 20;
-  return cached(`discover:${g.region}:${contentLanguage()}:${JSON.stringify(g.hiddenGenres || [])}:${JSON.stringify(g.discoverRows)}:${JSON.stringify(g.discoverGenres || [])}:${sortOverride}:${g.genreSort || ''}:${limit}`, 30 * 60e3, async () => {
+  const key = `discover:${g.region}:${contentLanguage()}:${JSON.stringify(g.hiddenGenres || [])}:${JSON.stringify(g.discoverRows)}:${JSON.stringify(g.discoverGenres || [])}:${sortOverride}:${g.genreSort || ''}:${limit}`;
+  const rows = await cached(key, 30 * 60e3, async () => {
     const jobs = rowDefs(sortOverride);
     return Promise.all(jobs.map(async ([id, title, fn]) => {
       try { return { id, title, items: (await fn(limit)).slice(0, limit) }; } catch (e) { return { id, title, items: [], error: e.message }; }
     }));
   });
+  // A row that failed (Audible timed out or answered 5xx) must not stay empty for 30 minutes (#127):
+  // such a result is kept for one minute only, then the rows are loaded again.
+  if (rows.some((r) => r.error) && !rows.retry) {
+    uncache(key);
+    return cached(key, DISCOVER_ERROR_TTL, async () => Object.assign(rows, { retry: true }));
+  }
+  return rows;
 }
 
 /**
