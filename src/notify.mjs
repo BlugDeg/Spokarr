@@ -56,16 +56,33 @@ async function post(url, body, headers = {}) {
   if (!r.ok) throw new Error(`${new URL(url).host} responded ${r.status}`);
 }
 
+// Discord refuses the whole message (HTTP 400) when one part is too long: a full cast of 40 narrators
+// lost every notification about that book (#53). Title and description are cut too.
+const LIMIT = { title: 256, description: 4096, field: 1024 };
+const clip = (s, n) => { const a = [...String(s)]; return a.length > n ? a.slice(0, n - 1).join('') + '…' : String(s); };
+/** As many whole names as fit, then "+12" for the rest: "A, B, C +12" */
+function names(list, n) {
+  const all = String(list).split(', ');
+  let out = '';
+  for (let i = 0; i < all.length; i++) {
+    const next = out ? `${out}, ${all[i]}` : all[i];
+    const more = i + 1 < all.length ? ` +${all.length - i - 1}` : '';
+    if (next.length + more.length > n) return out ? `${out} +${all.length - i}` : clip(all[i], n);
+    out = next;
+  }
+  return out;
+}
+
 async function sendDiscord(conf, event, info) {
   const m = compose(event, info);
   const fields = [];
-  if (info.user) fields.push({ name: m.t.requestedBy, value: info.user, inline: true });
-  if (info.narrator) fields.push({ name: m.t.narrator, value: info.narrator, inline: true });
+  if (info.user) fields.push({ name: m.t.requestedBy, value: clip(info.user, LIMIT.field), inline: true });
+  if (info.narrator) fields.push({ name: m.t.narrator, value: names(info.narrator, LIMIT.field), inline: true });
   await post(conf.webhook, {
     username: 'Spokarr',
     ...(m.icon ? { avatar_url: m.icon } : {}),
     embeds: [{
-      title: m.title, description: m.body, color: COLORS[event],
+      title: clip(m.title, LIMIT.title), description: clip(m.body, LIMIT.description), color: COLORS[event],
       ...(m.url ? { url: m.url } : {}),
       ...(info.cover ? { thumbnail: { url: info.cover } } : {}),
       fields, footer: { text: 'Spokarr' }, timestamp: new Date().toISOString(),
