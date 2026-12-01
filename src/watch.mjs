@@ -3,7 +3,7 @@
 // person wants it, requested automatically through their normal approval.
 import { listBy, searchAudible } from './audible.mjs';
 import { matchScore } from './chaptarr.mjs';
-import { notify } from './notify.mjs';
+import { notify as sendNotification } from './notify.mjs';
 import { autoRequest } from './requests.mjs';
 import { save, state } from './store.mjs';
 import { cleanTitle, log, norm, randomId, UserError } from './util.mjs';
@@ -23,6 +23,14 @@ const slim = (b) => ({
   language: b.language || '', minutes: b.minutes || 0, abridged: !!b.abridged,
 });
 const userOf = (id) => state.users.find((u) => u.id === id);
+// "New book" goes to the shared notification target: once per book, not again for every follow that
+// finds it (the same person's series follow, someone else's author follow), and not when the book is
+// already requested, e.g. by an automatic request a moment earlier (#137)
+function notify(event, data, params) {
+  if (event === 'new_book' && (state.requests.some((r) => r.asin === data.asin)
+    || state.follows.filter((x) => x.found?.some((y) => y.asin === data.asin)).length > 1)) return;
+  return sendNotification(event, data, params);
+}
 
 // ---------- Following authors and series ----------
 
