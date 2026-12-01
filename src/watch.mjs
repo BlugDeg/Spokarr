@@ -14,6 +14,7 @@ const LIST_EVERY = 6 * HOUR;
 const NO_MATCH_AGAIN = 7 * 24 * HOUR;
 // Automatic requests per person and run – a long list is worked off over several runs
 const AUTO_PER_RUN = 5;
+const AUTO_TRIES = 3; // a followed book whose automatic request keeps failing is announced instead after this many checks
 const KINDS = ['author', 'series'];
 
 // What is kept of a book for the personal rows (the full entry comes from Audible on the book page)
@@ -62,14 +63,36 @@ async function checkFollow(f) {
   const seen = new Set(f.seen || []);
   const fresh = (await books(f.kind, f.name)).filter((b) => b.asin && !seen.has(b.asin));
   f.checkedAt = new Date().toISOString();
+  // With automatic requests, a book beyond the AUTO_PER_RUN slots of this run, or one whose request
+  // failed, stays unseen and comes up again on the next check; it used to be marked seen and only
+  // announced, so it was never requested (#45). A request that fails AUTO_TRIES times is given up.
   let auto = 0;
+  const tries = f.tries || {};
   for (const b of fresh) {
+    if (!(f.found || []).some((x) => x.asin === b.asin)) {
+      f.found = [{ ...slim(b), at: f.checkedAt }, ...(f.found || [])].slice(0, 50);
+      log(`New book from ${f.name}:`, b.title, `(followed by ${user.username})`);
+    }
+    if (f.auto && auto >= AUTO_PER_RUN) continue; // next check
+    if (f.auto) {
+      auto++;
+      try {
+        const req = await autoRequest(user, b.asin, 'follow');
+        delete tries[b.asin];
+        if (req) { seen.add(b.asin); continue; }
+        // not requested (already in the library or requested, no permission): announced as before
+      } catch (e) {
+        log('Automatic request failed:', b.title, e.message);
+        tries[b.asin] = (tries[b.asin] || 0) + 1;
+        if (tries[b.asin] < AUTO_TRIES) continue; // next check
+        delete tries[b.asin];
+      }
+    }
     seen.add(b.asin);
-    f.found = [{ ...slim(b), at: f.checkedAt }, ...(f.found || [])].slice(0, 50);
-    log(`New book from ${f.name}:`, b.title, `(followed by ${user.username})`);
-    if (f.auto && auto < AUTO_PER_RUN && await autoRequest(user, b.asin, 'follow').catch((e) => log('Automatic request failed:', e.message))) auto++;
-    else notify('new_book', { book: b, asin: b.asin, requestedBy: user.id }, { name: f.name });
+    notify('new_book', { book: b, asin: b.asin, requestedBy: user.id }, { name: f.name });
   }
+  if (Object.keys(tries).length) f.tries = tries;
+  else delete f.tries;
   f.seen = [...seen];
 }
 
