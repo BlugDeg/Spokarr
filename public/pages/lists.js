@@ -4,6 +4,11 @@ import { api, busy, card, date, del, empty, errText, esc, icon, post, since, toa
 import { can } from '../session.js';
 
 const put = (path, body) => api(path, { method: 'PUT', body: JSON.stringify(body) });
+// reload the page a little later, but only if the user is still on it (#277)
+const reloadLater = (ms) => {
+  const here = location.hash;
+  setTimeout(() => { if (location.hash === here) pageLists(); }, ms);
+};
 
 export async function pageLists() {
   const v = view();
@@ -82,7 +87,7 @@ export async function pageLists() {
     });
   });
   v.querySelector('[data-hc-sync]')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    try { await post('/api/me/lists/hardcover/sync'); toast(t('lists.synced'), 'ok'); setTimeout(pageLists, 2500); } catch (err) { toast(errText(err), 'err'); pageLists(); }
+    try { await post('/api/me/lists/hardcover/sync'); toast(t('lists.synced'), 'ok'); reloadLater(2500); } catch (err) { toast(errText(err), 'err'); pageLists(); }
   }));
   v.querySelector('[data-hc-off]')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try { await put('/api/me/lists', { hardcoverToken: '' }); pageLists(); } catch (err) { toast(errText(err), 'err'); }
@@ -95,7 +100,7 @@ export async function pageLists() {
       if (!rows.length) { toast(t('lists.csvEmpty'), 'err'); return; }
       const r = await post('/api/me/lists/goodreads', { rows });
       toast(t('lists.imported', { n: r.added }), 'ok');
-      setTimeout(pageLists, 3000);
+      reloadLater(3000);
     } catch (err) { toast(errText(err), 'err'); }
   });
   v.querySelectorAll('[data-entry]').forEach((li) => li.querySelector('[data-remove]').addEventListener('click', async () => {

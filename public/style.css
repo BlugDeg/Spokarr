@@ -199,6 +199,9 @@ img { display: block; }
   }
   .bottomnav a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--dim); padding: 4px 0; cursor: pointer; }
   .bottomnav a.active { color: #a5b4fc; }
+  /* the open More sheet ends above the bottom nav: a second tap on More closes it, it never lands on "Sign out" (#290) */
+  body:has(> .sheet-back) .bottomnav { z-index: 61; }
+  .sheet-back .sheet { padding-bottom: calc(18px + 60px + var(--safe-b)); }
   .scroller { grid-auto-columns: 132px; gap: 12px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; scroll-padding-left: 16px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 12px; }
   .card .overlay { display: none; }
