@@ -106,6 +106,11 @@ export const volumeOf = (t) => {
   return NUMBER_WORDS[v] ?? Number(v);
 };
 export const cleanTitle = (t) => String(t || '').replace(EDITION_SUFFIX, '').replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+// The title as a reader sees it, for the library: only the edition note goes ("… (Unabridged)",
+// "… [Dramatized Adaptation]", "… - Gelesen von …"). cleanTitle is for matching and drops every bracket,
+// which turned "The (Honest) Truth About Dishonesty" into "The Truth About Dishonesty".
+const EDITION_BRACKET = /\s*[([][^)\]]*\b(unabridged|abridged|dramati[sz]ed|dramati[sz]ation|adaptation|full cast|ungekürzt|gekürzt|hörspiel|hörbuch|narrated|gelesen)\b[^)\]]*[)\]]/gi;
+export const libraryTitle = (t) => String(t || '').replace(EDITION_SUFFIX, '').replace(EDITION_BRACKET, '').replace(/\s+/g, ' ').trim() || cleanTitle(t);
 // ABS stores several authors as one string ("A, B"), Audible returns one entry per author – so only
 // the first name is compared, otherwise a book written by two people never matches.
 export const firstAuthor = (s) => String(s || '').split(/\s*(?:,|&|\bund\b)\s*/i).map((x) => x.trim()).filter(Boolean)[0] || '';
