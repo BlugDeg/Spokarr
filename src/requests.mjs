@@ -213,6 +213,18 @@ async function searchAndStart(req, guid) {
     return;
   }
   if (chaptarrEnabled() && !guid) return handToChaptarr(req);
+  // A finished download whose import failed (no permission, disk full) is still in its client: import it
+  // from there. Adding the same release again only works where the client hands back the torrent it
+  // already has (Transmission, Deluge) – qBittorrent drops the duplicate (a magnet gets 409), the new tag
+  // never shows up and Retry ended in "not found in download client" every time (#239).
+  if (req.status === 'failed' && req.message?.code === 'import_failed' && req.download && (!guid || guid === req.release?.guid)) {
+    const st = await clientStatus(req.download).catch(() => null);
+    if (st?.state === 'done') {
+      Object.assign(req, { status: 'downloading', message: null, stalled: false, misses: 0, progressAt: Date.now(), updatedAt: new Date().toISOString() });
+      log('Importing again from the download client:', req.book.title);
+      return;
+    }
+  }
   const releases = await findReleases(req.book);
   const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok);
   const running = req.status === 'downloading' && req.download;
