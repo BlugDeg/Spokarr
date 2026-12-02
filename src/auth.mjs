@@ -29,7 +29,12 @@ function parseCookies(req) {
   const out = {};
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    let value = part.slice(i + 1).trim();
+    // Cookies of other apps on the same host come along too, and not all of them are URI-encoded
+    // ("100%"): one of those must not break every request (decodeURIComponent throws URIError)
+    try { value = decodeURIComponent(value); } catch { /* keep it as it is */ }
+    out[part.slice(0, i).trim()] = value;
   }
   return out;
 }
