@@ -287,7 +287,8 @@ export async function genreNames() {
 export async function browseGenre(genre, { q = '', sort = 'popular', limit = 150 } = {}) {
   const lang = contentLanguage();
   const apiSort = sort === 'rating' ? 'AvgRating' : 'BestSellers';
-  return cached(`genre:${state.settings.general.region}:${genre}:${sort}:${limit}:${q.toLowerCase()}`.replace(/\s+/g, '_'), 10 * 60e3, async () => {
+  // the content language belongs in the key, as for the other lists: the result is filtered by it (#59)
+  return cached(`genre:${state.settings.general.region}:${lang}:${genre}:${sort}:${limit}:${q.toLowerCase()}`.replace(/\s+/g, '_'), 10 * 60e3, async () => {
     // Category tree not reachable right now (Audible throttling): fall back to keywords
     let cat = null;
     try {
