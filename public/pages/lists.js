@@ -37,7 +37,7 @@ export async function pageLists() {
           <p class="muted">${esc(t('lists.hardcoverHint'))}</p>
           ${hc.connected
             ? `<p>${icon.check} ${esc(t('lists.hardcoverOn', { n: hc.count }))}${hc.syncedAt ? ' · ' + esc(since(hc.syncedAt)) : ''}</p>
-               ${hc.error ? `<div class="form-error">${esc(t('err.' + hc.error) !== 'err.' + hc.error ? t('err.' + hc.error) : hc.error)}</div>` : ''}
+               ${hc.error ? `<div class="form-error">${esc(t('err.' + hc.error) !== 'err.' + hc.error ? t('err.' + hc.error, hc.errorParams || {}) : hc.error)}</div>` : ''}
                <div class="btn-row"><button class="btn btn-sm btn-ghost" data-hc-sync>${icon.refresh}${esc(t('lists.syncNow'))}</button>
                <button class="btn btn-sm btn-ghost" data-hc-off>${icon.x}${esc(t('lists.disconnect'))}</button></div>`
             : `<form class="form" data-hc-form><label class="field"><span>${esc(t('lists.hardcoverToken'))}</span><input name="token" type="password" autocomplete="off" required placeholder="eyJ…"><small>${t('lists.hardcoverTokenHint')}</small></label>
