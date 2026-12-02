@@ -21,7 +21,7 @@ export function publicRequest(r) {
   const a = state.users.find((x) => x.id === r.decidedBy);
   return {
     id: r.id, asin: r.asin, status: r.status, progress: r.progress || 0, eta: r.eta || '',
-    message: r.message || null, createdAt: r.createdAt, updatedAt: r.updatedAt, stalled: !!r.stalled,
+    message: r.message || null, createdAt: r.createdAt, updatedAt: r.updatedAt, stalled: r.status === 'downloading' && !!r.stalled,
     nextSearch: nextSearchAt(r) ? new Date(nextSearchAt(r)).toISOString() : null, source: r.source || null,
     release: r.release ? { title: r.release.title, size: r.release.size, indexer: r.release.indexer, protocol: r.release.protocol || 'usenet' } : null,
     chosen: r.status === 'pending' && r.chosenGuid ? r.chosen || null : null,
@@ -568,6 +568,7 @@ export async function poll() {
         req.misses = (req.misses || 0) + 1;
         if (req.misses > 20) {
           req.status = 'failed';
+          req.stalled = false;
           req.message = msg('download_failed', { error: 'not found in download client' });
           notify('failed', req, { reasonKey: 'download_failed', detail: 'not found in download client' });
         }
@@ -575,11 +576,14 @@ export async function poll() {
       }
       if (st.state === 'failed') {
         req.status = 'failed';
+        req.stalled = false;
         req.message = msg('download_failed', { error: st.message || '' });
         notify('failed', req, { reasonKey: 'download_failed', detail: st.message || '' });
       } else if (st.state === 'done') {
         req.status = 'processing';
         req.progress = 100;
+        // a stalled download that finished after all: no "Stalled" badge and no "Search again" on a book in the library
+        req.stalled = false;
         // a path left from an earlier import would make recoverInterrupted() skip this one
         delete req.path;
         await save.requests();
