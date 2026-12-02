@@ -28,7 +28,8 @@ function record(level, args) {
   if (logBuffer.length > LOG_MAX) logBuffer.splice(0, logBuffer.length - LOG_MAX);
   (lvl === 'info' ? console.log : console.error)(at, text);
   if (logFile) {
-    const line = `${at} ${lvl} ${text.replace(/\n/g, '\\n')}\n`;
+    // backslashes are escaped too, so "D:\Downloads\new" reads back as written
+    const line = `${at} ${lvl} ${text.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')}\n`;
     logChain = logChain.then(async () => {
       const st = await fsp.stat(logFile).catch(() => null);
       if (st && st.size > LOG_FILE_MAX) await fsp.rename(logFile, logFile + '.1').catch(() => {});
@@ -40,6 +41,9 @@ export const log = (...a) => record(null, a);
 export const logWarn = (...a) => record('warn', a);
 export const logError = (...a) => record('error', a);
 
+// "\\" is a backslash, "\n" a line break. Files written before backslashes were escaped have only "\n".
+const unescapeLine = (s) => s.replace(/\\(\\|n)/g, (_, c) => (c === 'n' ? '\n' : '\\'));
+
 /** Reads the last entries back from disk and keeps writing there */
 export async function initLog(dataDir) {
   const dir = pathMod.join(dataDir, 'logs');
@@ -50,7 +54,7 @@ export async function initLog(dataDir) {
     const txt = await fsp.readFile(f, 'utf8').catch(() => '');
     for (const l of txt.split('\n')) {
       const m = l.match(/^(\S+) (info|warn|error) (.*)$/);
-      if (m) old.push({ at: m[1], level: m[2], text: m[3].replace(/\\n/g, '\n') });
+      if (m) old.push({ at: m[1], level: m[2], text: unescapeLine(m[3]) });
     }
   }
   logBuffer.unshift(...old.slice(-LOG_MAX));
