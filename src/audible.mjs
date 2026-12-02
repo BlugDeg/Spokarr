@@ -449,6 +449,8 @@ export async function listBy(kind, name, { limit = 100, sort = 'popular', newest
         }
         if (got.pageSize < 50) break; // the last page, not merely one without a title in the language
       }
+      // collected in best-seller order: that is "popular" (#110)
+      if (sort === 'popular' && !newest) return items.slice(0, limit);
       const order = newest ? SERIES_SORT.new : sort === 'part' || !SERIES_SORT[sort] ? SERIES_SORT.part(key) : SERIES_SORT[sort];
       return items.sort(order).slice(0, limit);
     }
