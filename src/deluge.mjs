@@ -3,7 +3,7 @@
 // web interface is not connected to a daemon yet, connects it to the first one it knows.
 import { state } from './store.mjs';
 import { torrentSource } from './transmission.mjs';
-import { trimUrl, UserError } from './util.mjs';
+import { logWarn, trimUrl, UserError } from './util.mjs';
 
 export const delugeEnabled = (conf = state.settings.deluge) => !!conf && conf.enabled === true && !!conf.url;
 
@@ -89,6 +89,11 @@ export async function testDeluge(conf) {
   return { version: String(version || ''), categoryExists: true, labelPlugin: plugins.includes('Label'), labelWarning: needsLabel && !plugins.includes('Label') };
 }
 
+// The Label plugin only accepts a-z, 0-9, "_", "-" and "." and refuses anything else ("Audio Books"):
+// the torrent then got no label at all. Accents are dropped ("hörbücher" → "horbucher"), anything else becomes "-"
+export const delugeLabel = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '');
+
 const HASH = /\b([0-9a-f]{40})\b/i;
 const magnetHash = (m) => (String(m).match(/xt=urn:btih:([0-9a-f]{40})/i) || [])[1]?.toLowerCase() || null;
 
@@ -112,13 +117,13 @@ export async function sendToDeluge(reqId, rel) {
   // Deluge answers null for a duplicate magnet link on some versions
   if (!id && /^magnet:/i.test(src.filename || '')) id = magnetHash(src.filename);
   if (!id) throw new UserError('deluge_rejected', { message: 'no torrent' });
-  const label = String(conf.label || '').trim().toLowerCase();
+  const label = delugeLabel(conf.label);
   if (label) {
     try {
       const labels = (await deluge('label.get_labels')) || [];
       if (!labels.includes(label)) await deluge('label.add', [label]);
       await deluge('label.set_torrent', [id, label]);
-    } catch { /* Label plugin off – no label */ }
+    } catch (e) { logWarn('Deluge label not set:', e.message); } // e.g. the Label plugin is off
   }
   return String(id).toLowerCase();
 }
