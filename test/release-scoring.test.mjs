@@ -79,3 +79,10 @@ test('a plain reading is not marked down for lacking a cast marker', () => {
   const r = scoreRelease(fry, { title: "J.K. Rowling - Harry Potter and the Philosopher's Stone (Stephen Fry) [ENG] M4B", size: 400 * MB });
   assert.ok(!r.minus.includes('not_drama'));
 });
+
+test('an older post only ranks lower, it does not make a correct release unusable', () => {
+  const fresh = scoreRelease(castEdition, { ...releases.classic, pubDate: '' });
+  const old = scoreRelease(castEdition, releases.classic);
+  assert.equal(fresh.score - old.score, 10);
+  assert.equal(old.ok, fresh.ok);
+});

@@ -214,7 +214,10 @@ export function scoreRelease(book, rel) {
   // early releases). Ranked down, not ruled out: Audible sometimes dates an old recording anew (#22).
   const posted = Date.parse(rel.pubDate || '');
   const out = /^\d{4}-\d{2}-\d{2}/.test(book.release || '') ? Date.parse(book.release.slice(0, 10)) : NaN;
-  if (posted && out && posted < out - 3 * 864e5) { s -= 30; minus.push('older_than_edition'); }
+  // a release posted before this edition came out is most likely another edition – but Audible's date is
+  // the listing date of this product, and older recordings are re-listed often, so this only ranks it
+  // lower and does not make a correct release unusable
+  if (posted && out && posted < out - 3 * 864e5) { s -= 10; minus.push('older_than_edition'); }
   // Manual requests for one particular reading ("Nigel Planer"): without the narrator in the release
   // name it is most likely the current edition – shown, but never picked automatically
   const narratorMissing = book.requireNarrator && !plus.includes('narrator');
