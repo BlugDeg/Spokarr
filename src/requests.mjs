@@ -583,12 +583,16 @@ async function retryUnlinked() {
     if (req.linkRetryAt && now - req.linkRetryAt < 10 * 60e3) continue;
     req.linkRetryAt = now;
     try {
-      // only look at the item list again: the import already started a (forced) scan, and Audiobookshelf's
-      // watcher picks up later changes. A forced full scan every 10 minutes for a day was a heavy load on
+      // One forced scan on the first retry: the import's own scan may have failed while Audiobookshelf was
+      // restarting (#61), and without a folder watcher nothing else would find the book. After that only
+      // the item list is read again – a forced full scan every 10 minutes for a day was a heavy load on
       // large libraries for a book whose path never matches (#67)
-      if (await linkInAbs(req, 2, { scan: false })) {
+      const scan = !req.linkScanned;
+      req.linkScanned = true;
+      if (await linkInAbs(req, 2, { scan })) {
         req.message = null;
         delete req.linkRetryAt;
+        delete req.linkScanned;
         log('Linked in Audiobookshelf after a later scan:', req.book.title);
         await save.requests();
       }

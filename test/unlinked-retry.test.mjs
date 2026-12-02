@@ -38,10 +38,13 @@ async function run() {
   } finally { mock.timers.reset(); }
 }
 
-test('a book whose path never matches does not force library scans', async () => {
+test('a book whose path never matches forces one scan on the first retry, none after', async () => {
   state.requests.push(unlinked('r1', 1), unlinked('r2', 2));
   await run();
-  assert.equal(scans, 0);
+  assert.equal(scans, 2, 'one scan per book on the first retry');
+  for (const r of state.requests) delete r.linkRetryAt;
+  await run();
+  assert.equal(scans, 2, 'later retries only read the items');
   assert.ok(state.requests.every((r) => r.message?.code === 'not_scanned_yet'));
 });
 
