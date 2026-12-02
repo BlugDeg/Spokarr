@@ -23,7 +23,7 @@ import { testNzbget } from './src/nzbget.mjs';
 import { follow, followsOf, importGoodreads, listOf, listSettings, personalRows, removeFromList, runWatchJobs, setLists, syncHardcover, unfollow } from './src/watch.mjs';
 import { testSab } from './src/sab.mjs';
 import { DEFAULT_PERMISSIONS, LIBRARY_DIR, loadState, save, state } from './src/store.mjs';
-import { cached, isHttps, log, logBuffer, logError, logWarn, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
+import { appUrl, cached, isHttps, log, logBuffer, logError, logWarn, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
 
 const VERSION = JSON.parse(fss.readFileSync(new URL('./package.json', import.meta.url))).version;
 const PORT = Number(process.env.PORT || 5057);
@@ -96,7 +96,7 @@ function applySettings(body) {
       };
     }
     if (g.tagRequester !== undefined) s.general.tagRequester = bool(g.tagRequester);
-    if (g.appUrl !== undefined) s.general.appUrl = trimUrl(g.appUrl);
+    if (g.appUrl !== undefined) s.general.appUrl = appUrl(g.appUrl);
     if (g.notifyLanguage !== undefined) s.general.notifyLanguage = g.notifyLanguage === 'de' ? 'de' : 'en';
     if (g.updateCheck !== undefined) s.general.updateCheck = bool(g.updateCheck);
     if (g.requireAuthor !== undefined) s.general.requireAuthor = bool(g.requireAuthor);
