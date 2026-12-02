@@ -176,6 +176,13 @@ async function searchAndStart(req, guid) {
   const releases = await findReleases(req.book);
   const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok);
   const running = req.status === 'downloading' && req.download;
+  // "Search again" on a stalled download has to try another release: sending the one that stalled again
+  // only deletes what it already has and starts it over from 0 %
+  if (running && !guid && rel && rel.guid === req.release?.guid) {
+    const other = releases.find((r) => r.ok && r.guid !== rel.guid);
+    if (!other) { req.message = msg('no_other_release'); return; }
+    return searchAndStart(req, other.guid);
+  }
   if (!rel) {
     // a running (e.g. stalled) download is kept when there is nothing better
     if (running) { req.message = releases.length ? msg('no_safe_match', { count: releases.length }) : msg('nothing_found'); return; }
