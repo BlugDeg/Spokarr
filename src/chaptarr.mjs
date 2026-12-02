@@ -162,6 +162,7 @@ export async function chaptarrSearchAgain(bookId) {
   await api(state.settings.chaptarr, 'POST', '/command', { name: 'BookSearch', bookIds: [Number(bookId)] });
 }
 
+const AUDIO_FILE = /\.(m4b|m4a|mp3|flac|ogg|oga|opus|aac|wma|wav)$/i;
 const fmtLeft = (s) => (/^\d{1,2}:\d{2}:\d{2}$/.test(String(s || '')) ? s : String(s || '').replace(/\.\d+$/, ''));
 
 export async function chaptarrStatus(bookId) {
@@ -170,7 +171,8 @@ export async function chaptarrStatus(bookId) {
   if (!book) return { state: 'missing' };
   // Asked directly: the book's statistics lag behind an import
   const files = (await api(conf, 'GET', `/bookfile?bookId=${bookId}`)) || [];
-  const file = files.find((f) => f.path);
+  // Only an audio file is the audiobook: the same Chaptarr book can also hold the ebook (#141)
+  const file = files.find((f) => AUDIO_FILE.test(f.path || ''));
   if (file) return { state: 'done', path: file.path.replace(/\/[^/]+$/, ''), imported: true };
   const queue = (await api(conf, 'GET', '/queue?pageSize=200&includeUnknownAuthorItems=false')) || {};
   const q = (queue.records || []).find((x) => x.bookId === Number(bookId));
