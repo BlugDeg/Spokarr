@@ -100,8 +100,13 @@ export async function absCreateUser(username, password) {
 
 async function libraryId() {
   if (cfg().libraryId) return cfg().libraryId;
-  const lib = (await absLibraries()).find((l) => l.mediaType === 'book');
-  return lib?.id || '';
+  const books = (await absLibraries()).filter((l) => l.mediaType === 'book');
+  // No library chosen: the one Spokarr imports into (its folder holds the library mount), not just
+  // the first book library – an "E-Books" library listed first would get every check and scan
+  const trim = (x) => String(x || '').replace(/[\\/]+$/, '');
+  const mount = trim(cfg().libraryMount);
+  const holds = (l) => mount && l.folders.some((f) => mount === trim(f) || mount.startsWith(trim(f) + '/'));
+  return (books.find(holds) || books[0])?.id || '';
 }
 
 /** Plausible person name – keeps library folders like "!! Sorted" or "01 Hörbücher" out. */
