@@ -194,6 +194,7 @@ const dict = {
     'err.sab_bad_key': 'SABnzbd rejected the API key.', 'err.sab_rejected': 'SABnzbd rejected the download.',
     'err.owner_protected': 'The owner cannot be changed or removed.', 'err.self_protected': 'You cannot remove your own admin role.',
     'err.invalid_asin': 'Invalid ASIN.', 'err.invalid_region': 'Unknown Audible store.', 'err.not_found': 'Not found.',
+    'err.too_large': 'Too much data at once.', 'err.invalid_json': 'The request could not be read.', 'err.invalid_request': 'Invalid request.',
     'err.upstream': 'A connected service did not respond: {message}', 'err.generic': 'Error {code}',
 
     'settings.pathMapping': 'Path mapping (only if needed)',
@@ -452,6 +453,7 @@ const dict = {
     'err.sab_bad_key': 'SABnzbd hat den API-Schlüssel abgelehnt.', 'err.sab_rejected': 'SABnzbd hat den Download abgelehnt.',
     'err.owner_protected': 'Der Besitzer kann nicht geändert oder entfernt werden.', 'err.self_protected': 'Die eigene Admin-Rolle lässt sich nicht entfernen.',
     'err.invalid_asin': 'Ungültige ASIN.', 'err.invalid_region': 'Unbekannter Audible-Shop.', 'err.not_found': 'Nicht gefunden.',
+    'err.too_large': 'Zu viele Daten auf einmal.', 'err.invalid_json': 'Die Anfrage konnte nicht gelesen werden.', 'err.invalid_request': 'Ungültige Anfrage.',
     'err.upstream': 'Ein verbundener Dienst antwortet nicht: {message}', 'err.generic': 'Fehler {code}',
 
     'settings.pathMapping': 'Pfad-Zuordnung (nur falls nötig)',
