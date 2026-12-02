@@ -343,6 +343,9 @@ export async function approveRequest(admin, id, guid) {
   const req = state.requests.find((r) => r.id === id);
   if (!req) throw new UserError('not_found', {}, 404);
   if (ACTIVE.includes(req.status) && !guid && !req.stalled) throw new UserError('already_requested', {}, 409);
+  // an import is running: it finishes the request on its own and marks it available, so a release picked
+  // now would be started in the download client and then never followed or imported
+  if (req.status === 'processing') throw new UserError('already_requested', {}, 409);
   const wasPending = req.status === 'pending';
   req.decidedBy = admin.id;
   await startDownload(req, guid);
