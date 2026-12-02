@@ -280,7 +280,10 @@ async function submitRequest(user, asin, book, guid = null) {
     req = { id: randomId(5), asin, createdAt: now };
     state.requests.unshift(req);
   }
-  Object.assign(req, { book, manual: !!book.manual, requestedBy: user.id, decidedBy: null, updatedAt: now, message: null, release: null, chosenGuid: guid });
+  // asking again for a declined, not found or failed book is a new request: today's date, nothing left over
+  // from the old one (it was listed as months old and sorted far down under "newest first") (#122)
+  Object.assign(req, { book, manual: !!book.manual, requestedBy: user.id, decidedBy: null, createdAt: now, updatedAt: now, message: null, release: null, chosenGuid: guid,
+    chosen: null, progress: 0, stalled: false, eta: '' });
   const auto = user.role === 'admin' || user.permissions.autoApprove;
   if (auto) {
     req.decidedBy = user.id;
