@@ -454,6 +454,8 @@ async function importDownload(req, storage, keepSource) {
       if (st.isDirectory()) await linkOrCopy(storage, dest);
       else { await fs.mkdir(dest, { recursive: true }); await linkOrCopy(storage, path.join(dest, path.basename(storage))); }
       await removeSource(storage);
+      // a job that unpacked to a single file leaves its folder empty, as on the rename path above
+      if (!st.isDirectory()) await fs.rmdir(path.dirname(storage)).catch(() => {});
     }
   }
   await flattenSingleFolder(dest);
