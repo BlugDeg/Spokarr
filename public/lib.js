@@ -65,7 +65,14 @@ export const duration = (min) => {
 };
 export const size = (b) => (b > 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : Math.round(b / 1048576) + ' MB');
 export const year = (d) => (d || '').slice(0, 4);
-export const date = (d) => (d ? new Date(d).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+// A plain day ("2024-05-01", Audible's release date) is that day everywhere. new Date() reads it as
+// midnight UTC, which west of UTC is still the day before: the book page showed 30/04 (#102)
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+export const date = (d) => {
+  if (!d) return '';
+  const m = DAY.exec(String(d));
+  return (m ? new Date(+m[1], m[2] - 1, +m[3]) : new Date(d)).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
 /** A moment ahead: "in 5 h", "tomorrow"-ish day count, or the date */
 export const when = (d) => {
   const s = (new Date(d) - Date.now()) / 1000;
