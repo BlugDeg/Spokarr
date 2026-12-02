@@ -128,6 +128,12 @@ async function retrySearches() {
     }
   }
   if (due.length) await save.requests();
+  // Audible moves pre-order dates: checked once a day after the searches (Audible being slow holds up
+  // nothing), so a book that came out early is due in the next round
+  const preorders = state.requests.filter((r) => r.status === 'not_found' && r.message?.code === 'not_released'
+    && Date.now() - (Date.parse(r.releaseCheckedAt || '') || 0) > 24 * 3600e3).slice(0, 10);
+  for (const r of preorders) await refreshRelease(r);
+  if (preorders.length) await save.requests();
 }
 
 // A request whose search or hand-off to the client failed. It has to stay requestable: without a status
@@ -159,11 +165,30 @@ async function startDownload(req, guid) {
   }
 }
 
+/**
+ * The book is stored with the request, and with it the release date Audible had then. Pre-order dates
+ * move, so before waiting for one, Audible's current date is taken over. A failed lookup keeps the old one.
+ */
+async function refreshRelease(req) {
+  req.releaseCheckedAt = new Date().toISOString();
+  if (!req.book || req.book.manual || !req.asin) return;
+  try {
+    const b = await getBook(req.asin);
+    if (b?.release && b.release !== req.book.release) req.book = { ...req.book, release: b.release };
+  } catch { /* Audible unreachable or the book gone from the store: keep the stored date */ }
+  const later = releaseLater(req.book);
+  if (later && req.message?.code === 'not_released') req.message = msg('not_released', { date: new Date(later).toISOString().slice(0, 10) });
+}
+
 async function searchAndStart(req, guid) {
   guid = guid || req.chosenGuid || null;
   req.searchedAt = new Date().toISOString();
   // A pre-order has no release yet: wait for the release date instead of searching
-  const later = !guid && releaseLater(req.book);
+  let later = !guid && releaseLater(req.book);
+  if (later) {
+    await refreshRelease(req);
+    later = releaseLater(req.book);
+  }
   if (later) {
     Object.assign(req, { status: 'not_found', progress: 0, release: null, download: null, eta: '', stalled: false, updatedAt: new Date().toISOString(),
       message: msg('not_released', { date: new Date(later).toISOString().slice(0, 10) }) });
