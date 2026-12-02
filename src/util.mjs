@@ -189,6 +189,8 @@ export async function cached(key, ttlMs, fn) {
   pending.set(key, p);
   return p;
 }
+/** Whether `key` holds an entry that has not expired. */
+export const isCached = (key) => (cacheMap.get(key)?.until || 0) > Date.now();
 export const uncache = (prefix) => { for (const k of cacheMap.keys()) if (k.startsWith(prefix)) cacheMap.delete(k); };
 export const randomId = (bytes = 6) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 

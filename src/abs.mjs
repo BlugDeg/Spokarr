@@ -1,6 +1,6 @@
 // Audiobookshelf: sign-in, library status, scan, match and tags
 import { state } from './store.mjs';
-import { cached, cleanTitle, fetchJson, firstAuthor, log, norm, trimUrl, uncache, UserError } from './util.mjs';
+import { cached, cleanTitle, isCached, fetchJson, firstAuthor, log, norm, trimUrl, uncache, UserError } from './util.mjs';
 
 const cfg = () => state.settings.abs;
 export const absEnabled = () => !!(cfg().url && cfg().apiKey);
@@ -131,19 +131,19 @@ export const authorFromPath = (p) => {
 // takes too long, a restart) keeps using it: an empty list meant "nothing is owned", so book pages
 // offered owned books and follows and reading lists requested them again (#285)
 let lastGood = null;
+// Last failed fetch: for a minute nobody asks again, so a hung Audiobookshelf costs one wait a minute,
+// not one per page view (#285)
+let failed = null;
+const LIST_TTL = 60e3;
+const PAGE_WAIT = 20e3;
 
-/**
- * Playable items of the library. If Audiobookshelf fails and no list was ever loaded, `strict` throws
- * (the library is unknown, not empty); otherwise an empty list is returned as before.
- */
-export async function absItems({ strict = false } = {}) {
-  if (!absEnabled()) return [];
-  const from = `${cfg().url}|${cfg().libraryId}`;
-  return cached('abs:items', 60e3, async () => {
+/** One shared fetch of the whole library; callers that come while it runs get the same one. */
+function loadItems(from) {
+  return cached('abs:items', LIST_TTL, async () => {
     try {
       const lib = await libraryId();
       // The whole library in one answer: on a big library on a slow disk Audiobookshelf needs well over
-      // the usual 20 s. Nobody waits for this but the first page view after a minute (#285)
+      // the usual 20 s. Page views do not wait for it that long, see absItems (#285)
       const d = await fetchJson(`${cfg().url}/api/libraries/${lib}/items?limit=0&minified=1`, { headers: headers() }, 60000);
       // Only playable audiobooks count as owned: an item that is only an ebook (no audio files), or whose
       // folder is gone (Audiobookshelf keeps it as "missing" until it is cleaned up), is not the audiobook.
@@ -155,19 +155,48 @@ export async function absItems({ strict = false } = {}) {
         key: norm(cleanTitle(i.media?.metadata?.title || '')),
         author: norm(firstAuthor(i.media?.metadata?.authorName) || i.media?.metadata?.authors?.[0]?.name || authorFromPath(i.path)),
       }));
-      lastGood = { from, items };
+      lastGood = { from, items, at: Date.now() };
+      failed = null;
       return items;
     } catch (e) {
-      if (lastGood?.from !== from) throw e;
-      // kept for the next minute too, so a struggling Audiobookshelf is not asked on every page view
-      log('Audiobookshelf unreachable, using the last library list:', e.message);
-      return lastGood.items;
+      failed = { from, at: Date.now(), error: e };
+      log('Audiobookshelf unreachable:', e.message);
+      throw e;
     }
-  }).catch((e) => {
-    log('Audiobookshelf unreachable:', e.message);
+  });
+}
+
+/**
+ * Playable items of the library. With a last good list nobody waits: it is returned at once and
+ * refreshed in the background. Without one, a page waits at most 20 s and then gets an empty list;
+ * `strict` callers (automatic requests, in the background) wait for the answer and throw if there is
+ * none – the library is unknown, not empty. `fresh`, or a call right after uncache('abs:items'), waits
+ * for a new list, up to 20 s, unless the last fetch failed less than a minute ago.
+ */
+export async function absItems({ strict = false, fresh = false } = {}) {
+  if (!absEnabled()) return [];
+  // the mount picks the library when none is chosen (libraryId), so a new one is another library
+  const from = `${cfg().url}|${cfg().libraryId}|${cfg().libraryMount}`;
+  const good = lastGood?.from === from ? lastGood.items : null;
+  const fallback = (e) => {
+    if (good) return good;
     if (strict) throw e;
     return [];
-  });
+  };
+  if (failed?.from === from && Date.now() - failed.at < LIST_TTL) return fallback(failed.error);
+  // Within a minute of a good list, the cache entry is only gone because someone cleared it to see the
+  // library as it is now – linkInAbs after a scan, looking for the imported book. It waits for the new
+  // list like `fresh`; the old one would not hold the book (#285)
+  const cleared = good && Date.now() - lastGood.at < LIST_TTL && !isCached('abs:items');
+  const load = loadItems(from);
+  load.catch(() => {}); // a background refresh: its failure is logged in loadItems
+  if (good && (strict || !(fresh || cleared))) return good;
+  if (strict) return load.catch(fallback);
+  // the fetch goes on after the wait and fills the cache when it lands
+  let timer;
+  const wait = new Promise((r) => { timer = setTimeout(r, PAGE_WAIT, null); });
+  const items = await Promise.race([load.catch(() => null), wait]).finally(() => clearTimeout(timer));
+  return items ?? fallback();
 }
 
 /**
