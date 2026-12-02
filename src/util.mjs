@@ -68,8 +68,15 @@ export class UserError extends Error {
 
 export const GERMAN_TRANSLIT = (s) => s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
   .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss');
-export const norm = (s) => GERMAN_TRANSLIT(String(s || '')).normalize('NFKD').replace(/[̀-ͯ]/g, '')
-  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Latin letters that NFKD does not take apart ("Jo Nesbø" is "Nesbo" in most release names)
+export const LATIN_FOLD = (s) => s.replace(/[øØ]/g, 'o').replace(/[æÆ]/g, 'ae').replace(/[œŒ]/g, 'oe')
+  .replace(/[łŁ]/g, 'l').replace(/[đĐðÐ]/g, 'd').replace(/[þÞ]/g, 'th').replace(/ı/g, 'i');
+// Letters, digits and marks of every script are kept: titles in Japanese, Chinese, Cyrillic or Greek
+// were reduced to nothing and never matched a release, a Chaptarr book or a list entry (#78).
+// Marks stay because NFKD splits kana such as が into か + a combining mark.
+export const WORD_SEP = /[^\p{L}\p{N}\p{M}]+/gu;
+export const norm = (s) => LATIN_FOLD(GERMAN_TRANSLIT(String(s || '')).normalize('NFKD').replace(/[̀-ͯ]/g, ''))
+  .toLowerCase().replace(WORD_SEP, ' ').trim();
 // Series names can differ in symbols alone ("Die drei ???" and "Die drei !!!", two different series):
 // norm() drops them, so these few are kept in the key. Case, dashes, dots and apostrophes still do not
 // count, so every name without them compares as before (#38).

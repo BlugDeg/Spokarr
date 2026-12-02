@@ -2,7 +2,7 @@
 import { contentLanguage } from './audible.mjs';
 import { clientFor } from './downloads.mjs';
 import { state } from './store.mjs';
-import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, log, norm, trimUrl, UserError } from './util.mjs';
+import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, LATIN_FOLD, log, norm, trimUrl, UserError, WORD_SEP } from './util.mjs';
 
 function parseNewznab(xml) {
   const items = [];
@@ -119,7 +119,7 @@ const ENGLISH_WORDS = /\b(the|and|of|by|novel|unabridged|abridged|narrated)\b/;
 // Words that do not make a title distinctive (articles, "and", "of" …)
 const STOPWORDS = new Set(['the', 'a', 'an', 'and', 'of', 'to', 'in', 'on', 'der', 'die', 'das', 'und', 'ein', 'eine', 'von', 'im', 'le', 'la', 'les', 'el', 'il']);
 
-const plain = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const plain = (s) => LATIN_FOLD(String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')).toLowerCase().replace(WORD_SEP, ' ').trim();
 
 export function scoreRelease(book, rel) {
   const n = norm(rel.title);
