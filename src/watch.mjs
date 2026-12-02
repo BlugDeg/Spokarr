@@ -169,7 +169,10 @@ function addToList(user, source, rows) {
 export async function importGoodreads(user, rows) {
   if (!Array.isArray(rows)) throw new UserError('list_invalid');
   if (rows.length > 3000) throw new UserError('too_large', {}, 413);
-  const { added } = addToList(user, 'goodreads', rows);
+  const { added, keep } = addToList(user, 'goodreads', rows);
+  // an export is the whole "to-read" shelf: books no longer on it leave the list, as with Hardcover. An
+  // export without a single usable row is not taken as "the shelf is empty" (wrong file, failed parse).
+  if (keep.size) state.lists = state.lists.filter((x) => !(x.userId === user.id && x.source === 'goodreads' && !keep.has(x.extId)));
   user.lists = { ...user.lists, goodreads: { importedAt: new Date().toISOString() } };
   await Promise.all([save.lists(), save.users()]);
   resolveSoon();
