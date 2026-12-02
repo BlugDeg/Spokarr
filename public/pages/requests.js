@@ -29,6 +29,9 @@ const FILTERS = {
 };
 
 export async function pageRequests(quiet = false) {
+  // every filter/sort click and every approve/decline/delete renders the page again: stop the running
+  // poll first, or each click added another 5-second polling chain (#71)
+  clearTimeout(timer);
   const v = view();
   const manager = can('manageRequests');
   if (!manager && filter === 'mine') filter = 'all';
@@ -65,6 +68,7 @@ export async function pageRequests(quiet = false) {
     pageRequests(true);
   })));
   if (list.some((r) => ['downloading', 'processing'].includes(r.status))) {
+    clearTimeout(timer); // a render that started while this one waited for the list
     timer = setTimeout(() => location.hash === '#/requests' && pageRequests(true), 5000);
   }
 }
