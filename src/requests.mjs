@@ -297,7 +297,8 @@ async function submitRequest(user, asin, book, guid = null) {
  * through the person's normal approval and is skipped when the book is already requested or owned.
  */
 export async function autoRequest(user, asin, source) {
-  if (!user || (!user.permissions?.request && user.role !== 'admin')) return null;
+  // a disabled person can no longer sign in, and nothing is requested in their name either (#92)
+  if (!user || user.disabled || (!user.permissions?.request && user.role !== 'admin')) return null;
   if (state.requests.some((r) => r.asin === asin)) return null;
   const book = await bookFor(asin);
   // already in the library – with title and author, so an item without ASIN is recognised too (#63)
