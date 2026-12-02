@@ -622,6 +622,14 @@ export function recoverInterrupted() {
       markFailed(req, req.status ? 'no download in the client' : 'the request could not be started');
       log('Stranded request marked as failed:', req.book?.title);
     }
+    // linkInAbs() sets absId as soon as Audiobookshelf lists the item, then matches, fixes the chapters and
+    // tags it. A restart in between left absId saved with "not scanned yet", and retryUnlinked() skips a
+    // request with absId: the match and tag never came. Without it the link is done again (#291)
+    if (req.status === 'available' && req.absId && req.path && req.message?.code === 'not_scanned_yet') {
+      changed = true;
+      delete req.absId;
+      log('Interrupted Audiobookshelf link picked up again:', req.book?.title);
+    }
   }
   return changed;
 }
