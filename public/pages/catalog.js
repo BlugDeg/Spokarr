@@ -144,7 +144,9 @@ export async function pageRow(id, sort = '') {
 export async function pageSearch(q, genre = '', sort = '') {
   const v = view();
   const input = document.getElementById('searchInput');
-  input.value = q;
+  // The search runs on the trimmed text while the person is still typing ("harry " after a short pause):
+  // writing that back removed the space, and the next word was glued on ("harrypotter")
+  if (input.value.trim() !== q) input.value = q;
   const cfg = await api('/api/config').catch(() => ({ genres: [] }));
   const chips = chipBar(cfg.genres || [], genre);
   const current = sort || (genre ? 'popular' : 'relevance');
