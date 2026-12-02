@@ -162,7 +162,12 @@ export function scoreRelease(book, rel) {
   const bookLang = book.language || contentLanguage();
   // words of the book's own title prove nothing ("It" by Stephen King, "The …" in an English title)
   const own = new Set(norm(book.title).split(' '));
-  const rawWords = new Set(String(rel.title || '').split(/[^A-Za-z0-9]+/).filter((w) => !own.has(w.toLowerCase())));
+  // nor do the names of the author and narrator: "JP Delaney" and "TR Ragan" are not Japanese or Turkish
+  const names = new Set([...book.authors, ...book.narrators].flatMap((x) => {
+    const parts = norm(x).split(' ');
+    return [...parts, parts.filter((w) => w.length === 1).join('')]; // "J.P." is also written "JP"
+  }).filter(Boolean));
+  const rawWords = new Set(String(rel.title || '').split(/[^A-Za-z0-9]+/).filter((w) => !own.has(w.toLowerCase()) && !names.has(w.toLowerCase())));
   const named = Object.keys(LANG_TOKENS).filter((l) => LANG_TOKENS[l].some((t) => words.has(t) && !own.has(t)) || (LANG_CODES[l] || []).some((c) => rawWords.has(c)));
   const rest = n.split(' ').filter((w) => !own.has(w)).join(' ');
   const looksEnglish = named.includes('english') || (!named.length && ENGLISH_WORDS.test(rest));
