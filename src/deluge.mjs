@@ -128,7 +128,7 @@ export async function sendToDeluge(reqId, rel) {
   return String(id).toLowerCase();
 }
 
-const FIELDS = ['name', 'state', 'progress', 'eta', 'save_path', 'download_location', 'total_wanted', 'total_done', 'is_finished', 'message'];
+const FIELDS = ['name', 'state', 'progress', 'eta', 'save_path', 'download_location', 'total_wanted', 'total_done', 'is_finished', 'message', 'tracker_status'];
 const fmtEta = (s) => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
   return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
@@ -152,6 +152,8 @@ export async function delugeStatus(hash) {
     eta: t.eta > 0 && t.eta < 8640000 ? fmtEta(t.eta) : '',
     paused: t.state === 'Paused',
     queued: t.state === 'Queued' || checking,
+    // the tracker refused the torrent: Deluge keeps "Downloading" and says it only here (#259)
+    ...(/^Error:/.test(t.tracker_status || '') ? { message: t.tracker_status.replace(/^Error:\s*/, '') } : {}),
   };
 }
 
