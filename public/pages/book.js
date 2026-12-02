@@ -69,6 +69,10 @@ function actionButtons(b) {
     } else {
       out.push(`<button class="btn btn-primary" disabled>${icon.clock}${esc(t('book.pendingBtn'))}</button>`);
     }
+  } else if (st === 'not_found' && req?.decidedBy && req.message?.code === 'not_released') {
+    // an approved pre-order waits for its release date: asking again is refused (409, #133), so the
+    // button would only ever answer "already requested"
+    out.push(`<button class="btn btn-primary" disabled>${icon.clock}${esc(t('book.preorderBtn'))}</button>`);
   } else if (can('request')) {
     out.push(`<button class="btn btn-primary" id="reqBtn">${icon.plus}${esc(t(st ? 'book.requestAgain' : 'book.request'))}</button>`);
   }
