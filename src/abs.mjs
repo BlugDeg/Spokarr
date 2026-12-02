@@ -136,11 +136,22 @@ export async function absItems() {
   }).catch((e) => { log('Audiobookshelf unreachable:', e.message); return []; });
 }
 
+/**
+ * Asks Audiobookshelf to scan the library. Never throws: it runs right after an import, when the
+ * files are already in the library. An Audiobookshelf that was restarting failed the whole import
+ * ("fetch failed"), and retrying it downloaded the book again (#61).
+ */
 export async function absScan() {
-  const lib = await libraryId();
-  const r = await fetch(`${cfg().url}/api/libraries/${lib}/scan?force=1`, { method: 'POST', headers: headers() });
-  uncache('abs:items');
-  return r.ok;
+  try {
+    const lib = await libraryId();
+    const r = await fetch(`${cfg().url}/api/libraries/${lib}/scan?force=1`, { method: 'POST', headers: headers(), signal: AbortSignal.timeout(15000) });
+    return r.ok;
+  } catch (e) {
+    log('Audiobookshelf scan failed:', e.message);
+    return false;
+  } finally {
+    uncache('abs:items');
+  }
 }
 export async function absMatch(itemId, asin, provider) {
   const r = await fetch(`${cfg().url}/api/items/${itemId}/match`, {
