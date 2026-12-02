@@ -53,10 +53,14 @@ export async function pageDiscover(sort = '') {
   v.innerHTML = ((cfg.genres || []).length ? `<div class="sortbar">${sortField(current, 'data-discover-sort')}</div>` : '') +
     chipBar(cfg.genres || []) + (body || empty(icon.warn, t('discover.unavailable')));
   v.querySelector('[data-discover-sort]')?.addEventListener('change', (e) => {
-    const s = e.target.value;
-    location.hash = s === 'popular' ? '#/' : '#/?sort=' + encodeURIComponent(s);
+    location.hash = discoverHash(e.target.value, cfg.genreSort);
   });
 }
+/**
+ * The address for a sort on Discover. Without ?sort the admin's default applies, so only that one may
+ * be left out: "popular" with another default led back to the default, and on #/ nothing reloaded (#108)
+ */
+export const discoverHash = (sort, defaultSort) => (sort === (defaultSort || 'popular') ? '#/' : '#/?sort=' + encodeURIComponent(sort));
 
 const LIST_TITLES = { author: 'list.byAuthor', narrator: 'list.byNarrator', series: 'list.series' };
 
