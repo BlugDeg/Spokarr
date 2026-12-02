@@ -4,6 +4,7 @@
 // author, and only the requested book is monitored, not the rest of the author's work.
 import { state } from './store.mjs';
 import { cleanTitle, norm, trimUrl, UserError } from './util.mjs';
+import { volumeOf } from './util.mjs';
 
 export const chaptarrEnabled = (c = state.settings.chaptarr) => !!c && c.enabled === true && !!c.url && !!c.apiKey;
 
@@ -81,6 +82,10 @@ export function matchScore(book, cand) {
   if (cand.isOmnibus || (NOT_THE_BOOK.test(cand.title || '') && !NOT_THE_BOOK.test(book.title || ''))) return 0;
   const want = words(book.title);
   if (!want.length) return 0;
+  // another volume of the same series: "Azarinth Healer: Book 1" is not "… Book 2", "Folge 199" not "Folge 200"
+  const wantVol = volumeOf(book.rawTitle) ?? volumeOf(book.title) ?? volumeOf(book.subtitle);
+  const candVol = volumeOf(cand.title) ?? volumeOf(cand.subtitle);
+  if (wantVol != null && candVol != null && wantVol !== candVol) return 0;
   const have = words(cand.title);
   const hit = want.filter((w) => have.includes(w)).length / want.length;
   if (hit < 0.75) return 0;

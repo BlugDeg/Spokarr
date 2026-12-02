@@ -212,9 +212,10 @@ export async function removeFromList(user, id) {
 export async function findAudiobook(title, author) {
   const full = cleanTitle(title);
   const short = full.split(/:\s|\s[–—-]\s/)[0].trim();
-  const target = { title: short, authors: [author] };
+  // searched and compared without the subtitle, but the volume comes from the whole list title
+  const target = { title: short, rawTitle: title, authors: [author] };
   const pick = (items) => items
-    .map((b) => ({ b, s: matchScore(target, { title: b.title, author: { authorName: (b.authors || []).join(' ') } }) }))
+    .map((b) => ({ b, s: matchScore(target, { title: b.title, subtitle: b.subtitle, author: { authorName: (b.authors || []).join(' ') } }) }))
     .filter((x) => x.s > 0).sort((a, b) => b.s - a.s)[0]?.b || null;
   for (const languageOnly of [true, false]) {
     const items = await searchAudible({ title: short, author, num_results: 25, products_sort_by: 'Relevance' }, { languageOnly });
