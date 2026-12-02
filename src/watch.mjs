@@ -26,7 +26,8 @@ const userOf = (id) => state.users.find((u) => u.id === id);
 
 // ---------- Following authors and series ----------
 
-const books = (kind, name) => listBy(kind, name, { limit: 100, sort: kind === 'series' ? 'part' : 'new' });
+// newest first for both: what matters is what came out since the last check (#36)
+const books = (kind, name) => listBy(kind, name, kind === 'series' ? { limit: 100, newest: true } : { limit: 100, sort: 'new' });
 
 export function followsOf(user) {
   return state.follows.filter((f) => f.userId === user.id).map(({ seen, ...f }) => f);
@@ -60,7 +61,15 @@ async function checkFollow(f) {
   const user = userOf(f.userId);
   if (!user) return;
   const seen = new Set(f.seen || []);
-  const fresh = (await books(f.kind, f.name)).filter((b) => b.asin && !seen.has(b.asin));
+  // Parts of a series that came out before the person followed it were "there today", even when an
+  // older version did not list them (it saw only the best-selling parts): known, not new (#36)
+  const before = f.kind === 'series' ? String(f.createdAt || '').slice(0, 10) : '';
+  const fresh = [];
+  for (const b of await books(f.kind, f.name)) {
+    if (!b.asin || seen.has(b.asin)) continue;
+    if (before && b.release && b.release.slice(0, 10) < before) seen.add(b.asin);
+    else fresh.push(b);
+  }
   f.checkedAt = new Date().toISOString();
   let auto = 0;
   for (const b of fresh) {
