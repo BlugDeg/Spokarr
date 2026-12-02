@@ -603,6 +603,24 @@ server.listen(PORT, () => {
   startUpdateCheck(VERSION);
   if (setupRequired()) log('Setup required: open the web interface and sign in with an Audiobookshelf admin account');
 });
+// `docker stop` sends SIGTERM to node, which runs as PID 1 in the container, where a signal without a
+// handler does nothing: every stop, restart or update waited the full timeout and ended in SIGKILL.
+// Stop taking requests, let the queued saves finish, then exit.
+let stopping = false;
+async function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  log(`${signal} received, shutting down`);
+  setTimeout(() => process.exit(0), 8000).unref(); // never longer than Docker's 10 s
+  server.close();
+  server.closeIdleConnections?.();
+  // each save.*() is queued behind the writes still running for that file; one that fails is logged
+  // and must not keep the others from finishing
+  await Promise.allSettled(Object.values(save).map((write) => write()));
+  process.exit(0);
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 setInterval(poll, 15000);
 poll();
 // followed authors/series and reading lists: each entry has its own interval, this only wakes them up
