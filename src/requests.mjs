@@ -689,6 +689,10 @@ export async function poll() {
         req.stalled = false;
         // a path left from an earlier import would make recoverInterrupted() skip this one
         delete req.path;
+        // and the Audiobookshelf item of an earlier copy (a re-download) would keep the new one from
+        // being linked when Audiobookshelf scans it later
+        delete req.absId;
+        delete req.linkRetryAt;
         await save.requests();
         try {
           // Chaptarr imports on its own – the book is already in the library
