@@ -95,7 +95,8 @@ async function searchProwlarr(q) {
     indexer: r.indexer ? `${r.indexer} (Prowlarr)` : 'Prowlarr',
     indexerId: `prowlarr:${r.indexerId}`,
     protocol: r.protocol === 'torrent' ? 'torrent' : 'usenet',
-    seeders: r.protocol === 'torrent' ? Number(r.seeders) || 0 : null,
+    // an indexer that does not report seeds sends null: unknown is not "no seeders" (#118)
+    seeders: r.protocol === 'torrent' && r.seeders != null && r.seeders !== '' ? Number(r.seeders) || 0 : null,
   })).filter((r) => r.link);
 }
 
