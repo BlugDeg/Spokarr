@@ -14,7 +14,7 @@ export async function pageLists() {
   const followRows = follows.length
     ? `<div class="follow-list">${follows.map((f) => `
         <div class="follow-item" data-id="${esc(f.id)}">
-          <a href="#/list?kind=${encodeURIComponent(f.kind)}&name=${encodeURIComponent(f.name)}"><b>${esc(f.name)}</b><small>${esc(t('lists.kind.' + f.kind))}${f.found?.length ? ' · ' + esc(t('lists.newCount', { n: f.found.length })) : ''}</small></a>
+          <a href="#/list?kind=${encodeURIComponent(f.kind)}&name=${encodeURIComponent(f.name)}"><b>${esc(f.name)}</b><small>${esc(t('lists.kind.' + f.kind))}${f.newCount ? ' · ' + esc(t('lists.newCount', { n: f.newCount })) : ''}</small></a>
           ${mayRequest ? `<label class="mini-toggle"><input type="checkbox" data-auto ${f.auto ? 'checked' : ''}><span>${esc(t('follow.auto'))}</span></label>` : ''}
           <button class="icon-btn" data-unfollow title="${esc(t('follow.unfollow'))}" aria-label="${esc(t('follow.unfollow'))}">${icon.trash}</button>
         </div>`).join('')}</div>`
