@@ -42,7 +42,11 @@ function notify(event, data, params) {
 const books = (kind, name) => listBy(kind, name, kind === 'series' ? { limit: 100, newest: true } : { limit: 100, sort: 'new' });
 
 export function followsOf(user) {
-  return state.follows.filter((f) => f.userId === user.id).map(({ seen, ...f }) => f);
+  // "{n} new" counts what the Discover row "New from authors & series you follow" shows (60 days);
+  // the found list itself keeps up to 50 books for good
+  const since = Date.now() - 60 * 24 * HOUR;
+  return state.follows.filter((f) => f.userId === user.id)
+    .map(({ seen, ...f }) => ({ ...f, newCount: (f.found || []).filter((b) => Date.parse(b.at) > since).length }));
 }
 
 /** Follow an author or series. The books there today count as known, only later ones are "new". */
