@@ -377,6 +377,8 @@ export async function declineRequest(admin, id) {
 }
 
 const JUNK = /\.(par2|nzb|sfv|srr|nfo|url|torrent|exe|lnk)$/i;
+// files that make up an audiobook folder: audio, cover images, ebooks, cue sheets and metadata
+const BOOK_FILE = /\.(mp3|m4b|m4a|aac|aax|flac|ogg|oga|opus|wma|wav|mp4|jpe?g|png|webp|gif|epub|pdf|mobi|azw3?|cue|json|opf|abs)$/i;
 
 /** Hardlink (same disk, no extra space) or copy – used for torrents, which must keep seeding. */
 async function linkOrCopy(src, dest) {
@@ -410,7 +412,10 @@ async function removeSource(p) {
  */
 export async function flattenSingleFolder(dest) {
   for (let depth = 0; depth < 3; depth++) {
-    const entries = (await fs.readdir(dest, { withFileTypes: true })).filter((e) => !JUNK.test(e.name) && !e.name.startsWith('.'));
+    // A stray file beside the wrapper (Thumbs.db, desktop.ini, "Downloaded from ….txt") is not part of
+    // the book and must not keep it one folder too deep; only book files and folders count
+    const entries = (await fs.readdir(dest, { withFileTypes: true }))
+      .filter((e) => !JUNK.test(e.name) && !e.name.startsWith('.') && (e.isDirectory() || BOOK_FILE.test(e.name)));
     if (entries.length !== 1 || !entries[0].isDirectory()) return;
     // a temporary name first: the inner folder may hold an entry with its own name
     const inner = path.join(dest, `.spokarr-flatten-${Date.now()}`);
