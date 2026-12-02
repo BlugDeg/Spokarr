@@ -240,8 +240,17 @@ async function searchAndStart(req, guid) {
   // import failed stays: adding it again picks it up and imports it once more, without a new download.
   const broken = req.status === 'failed' && req.download && req.message?.code === 'download_failed';
   if (running || broken) await removeClientDownload(req.download).catch((e) => log('Removing old download failed:', e.message));
+  const before = req.message;
   Object.assign(req, { progress: 0, message: null, release: null, nzo: null, download: null, misses: 0, eta: '', stalled: false, lastProgress: 0, progressAt: Date.now(), updatedAt: new Date().toISOString() });
-  req.download = await startClientDownload(req, rel);
+  try {
+    req.download = await startClientDownload(req, rel);
+  } catch (e) {
+    // a pre-order whose release could not be handed to the download client (client down) keeps its
+    // "not released" mark: without it nextSearchAt() has nothing to go on and, with search again off,
+    // the book is never searched again
+    if (before?.code === 'not_released') req.message = before;
+    throw e;
+  }
   req.release = { title: rel.title, size: rel.size, guid: rel.guid, indexer: rel.indexer, protocol: rel.protocol || 'usenet' };
   req.status = 'downloading';
   // the pick is used once – "search again" on a stalled download must be free to choose another one
