@@ -107,6 +107,20 @@ test('pressing More again closes the sheet instead of stacking a second one', ()
   assert.equal(byClass('.sheet-back').length, 0);
 });
 
+// On a phone the bottom nav stays tappable above the open sheet (style.css); that layout needs a real
+// browser (hunt41 proofs s07-more-toggle.cjs). What can be checked here: a tap on a nav link closes the sheet.
+test('going to another page closes the More sheet', async () => {
+  globalThis.requestsPage = async () => {};
+  await navigate('#/');
+  ids.moreBtn.fire('click');
+  assert.equal(byClass('.sheet-back').length, 1);
+  await navigate('#/requests');
+  assert.equal(byClass('.sheet-back').length, 0, 'the sheet does not stay over the new page');
+  ids.moreBtn.fire('click');
+  assert.equal(byClass('.sheet-back').length, 1, 'the next tap on More opens it again');
+  doc.fire('keydown', { key: 'Escape' });
+});
+
 test('the search box timer does not pull the user back after they went to another page', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await navigate('#/');

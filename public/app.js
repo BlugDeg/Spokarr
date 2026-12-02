@@ -101,8 +101,9 @@ async function route() {
   if (!session.user) return;
   stopBook();
   stopRequests();
-  // a dialog belongs to the page it was opened on (back button, links in toasts)
-  document.querySelectorAll('.modal-back').forEach((d) => d.remove());
+  // a dialog belongs to the page it was opened on (back button, links in toasts);
+  // the More sheet goes too, now that the bottom nav stays tappable above it (#290)
+  document.querySelectorAll('.modal-back, .sheet-back').forEach((d) => d.remove());
   const here = location.hash;
   const h = here.replace(/^#/, '') || '/';
   window.scrollTo(0, 0);
