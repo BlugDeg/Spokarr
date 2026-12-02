@@ -31,14 +31,14 @@ Object.assign(state.settings.sab, { enabled: true, url: 'http://sab.test', apiKe
 Object.assign(state.settings.abs, { url: 'http://abs.test', apiKey: 'k', libraryId: 'lib1' });
 state.requests.push({ id: 'r1', asin: 'B000000001', status: 'downloading', download: { client: 'sab', ref: 'j1' },
   book: { asin: 'B000000001', title: 'The Book', authors: ['Ann Author'], narrators: [], series: [], genres: [], cover: '' } });
-const { poll } = await import('../src/requests.mjs');
+const { poll, linking } = await import('../src/requests.mjs');
 
 test('the book is available (not yet scanned), not failed', async () => {
   // linkInAbs waits 24 × 5 s for the item: let the clock run instead of waiting two minutes
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     let done = false;
-    const run = poll().finally(() => { done = true; });
+    const run = poll().then(linking).finally(() => { done = true; });
     while (!done) {
       await new Promise((r) => setImmediate(r));
       mock.timers.tick(5000);
