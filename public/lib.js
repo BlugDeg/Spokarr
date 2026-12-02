@@ -107,8 +107,11 @@ export function avatar(name, cls = '') {
 
 export const PLACEHOLDER = '/cover-placeholder.svg';
 export const coverOf = (b, small = true) => (small ? b.coverSmall || b.cover : b.cover || b.coverSmall) || PLACEHOLDER;
-export function card(b) {
-  const series = b.series?.[0];
+// On a series page the card names that series and its part: a book in several series ("Discworld" and
+// "Discworld - City Watch") otherwise showed the first one's number on the other's page.
+export function card(b, inSeries = '') {
+  const want = String(inSeries).trim().toLowerCase();
+  const series = (want && b.series?.find((s) => String(s.title).trim().toLowerCase() === want)) || b.series?.[0];
   return `<a class="card" href="#/book/${b.asin}" title="${esc(b.title)}">
     <img class="cover" src="${esc(coverOf(b))}" alt="" loading="lazy">
     ${badge(b.status)}
