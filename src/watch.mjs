@@ -139,7 +139,7 @@ export function listSettings(user) {
   const l = user.lists || {};
   return {
     auto: !!l.auto,
-    hardcover: { connected: !!l.hardcover?.token, syncedAt: l.hardcover?.syncedAt || null, error: l.hardcover?.error || null, count: listOf(user).filter((x) => x.source === 'hardcover').length },
+    hardcover: { connected: !!l.hardcover?.token, syncedAt: l.hardcover?.syncedAt || null, error: l.hardcover?.error || null, errorParams: (l.hardcover?.error && l.hardcover?.errorParams) || null, count: listOf(user).filter((x) => x.source === 'hardcover').length },
     goodreads: { importedAt: l.goodreads?.importedAt || null, count: listOf(user).filter((x) => x.source === 'goodreads').length },
   };
 }
@@ -252,7 +252,8 @@ export async function syncHardcover(user) {
     Object.assign(hc, { syncedAt: new Date().toISOString(), error: null });
     if (added) log(`Hardcover: ${added} new book(s) on the list of ${user.username}`);
   } catch (e) {
-    Object.assign(hc, { syncedAt: new Date().toISOString(), error: e.code || e.message });
+    // the reason goes with the code: "Hardcover is not reachable ({error})" was shown with it left empty
+    Object.assign(hc, { syncedAt: new Date().toISOString(), error: e.code || e.message, errorParams: e.params || null });
     throw e;
   } finally {
     await Promise.all([save.lists(), save.users()]);
