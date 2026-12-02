@@ -28,7 +28,14 @@ const chipBar = (genres, active = '') => (genres && genres.length ? `
     </div>
   </section>` : '');
 
+/**
+ * A page answers after its requests return. The user may have moved on by then (typed on in the search
+ * field, clicked another link): the late answer must not replace the page they are on now (#116).
+ */
+const leftPage = (here) => location.hash !== here;
+
 export async function pageDiscover(sort = '') {
+  const here = location.hash;
   const v = view();
   v.innerHTML = [t('row.popular'), t('row.new')].map(skeletonRow).join('');
   const [rows, cfg, mine] = await Promise.all([
@@ -36,6 +43,7 @@ export async function pageDiscover(sort = '') {
     api('/api/config').catch(() => ({ genres: [], genreSort: 'popular' })),
     api('/api/me/rows').catch(() => []),
   ]);
+  if (leftPage(here)) return;
   const current = sort || cfg.genreSort || 'popular';
   // personal rows (followed authors/series, reading list) first; they lead to "My lists"
   const personal = mine.filter((r) => r.items.length).map((r) => `
@@ -66,6 +74,7 @@ const LIST_TITLES = { author: 'list.byAuthor', narrator: 'list.byNarrator', seri
 
 /** All books of one author or narrator, or the parts of a series (sorted by part). */
 export async function pageList(kind, name, sort = '') {
+  const here = location.hash;
   const v = view();
   const titleKey = LIST_TITLES[kind];
   if (!titleKey || !name) { location.hash = '#/'; return; }
@@ -77,9 +86,10 @@ export async function pageList(kind, name, sort = '') {
   try {
     res = await api(`/api/list?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}&sort=${encodeURIComponent(current)}`);
   } catch (e) {
-    v.innerHTML = empty(icon.warn, errText(e));
+    if (!leftPage(here)) v.innerHTML = empty(icon.warn, errText(e));
     return;
   }
+  if (leftPage(here)) return;
   const items = res.items || [];
   const back = `#/list?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`;
   const followable = kind === 'author' || kind === 'series';
@@ -122,9 +132,11 @@ async function followBox(box, kind, name) {
  * sort picker, the other rows are fixed (best sellers / new releases / keyword).
  */
 export async function pageRow(id, sort = '') {
+  const here = location.hash;
   const v = view();
   const isGenre = /^genre/.test(id);
   const cfg = await api('/api/config').catch(() => ({ genreSort: 'popular' }));
+  if (leftPage(here)) return;
   const current = sort || cfg.genreSort || 'popular';
   const skeletons = `<div class="grid">${'<div class="skel skel-card"></div>'.repeat(12)}</div>`;
   v.innerHTML = skeletons;
@@ -132,9 +144,10 @@ export async function pageRow(id, sort = '') {
   try {
     row = await api(`/api/row/${encodeURIComponent(id)}` + (isGenre ? '?sort=' + encodeURIComponent(current) : ''));
   } catch (e) {
-    v.innerHTML = empty(icon.warn, errText(e));
+    if (!leftPage(here)) v.innerHTML = empty(icon.warn, errText(e));
     return;
   }
+  if (leftPage(here)) return;
   const title = row.title || t('row.' + row.id);
   v.innerHTML = `<h1 class="page-title">${esc(title)}</h1>`
     + (isGenre ? `<div class="sortbar">${sortField(current, 'data-row-sort')}</div>` : '')
@@ -146,10 +159,12 @@ export async function pageRow(id, sort = '') {
 }
 
 export async function pageSearch(q, genre = '', sort = '') {
+  const here = location.hash;
   const v = view();
   const input = document.getElementById('searchInput');
   input.value = q;
   const cfg = await api('/api/config').catch(() => ({ genres: [] }));
+  if (leftPage(here)) return;
   const chips = chipBar(cfg.genres || [], genre);
   const current = sort || (genre ? 'popular' : 'relevance');
   if (!q && !genre) {
@@ -167,6 +182,7 @@ export async function pageSearch(q, genre = '', sort = '') {
   if (genre) params.set('genre', genre);
   params.set('sort', current);
   const items = await api('/api/search?' + params.toString());
+  if (leftPage(here)) return;
   v.innerHTML = head.replace('</h1>', `</h1>`) +
     (items.length
       ? `<p class="muted">${items.length} ${esc(t('search.results'))}</p><div class="grid">${items.map(card).join('')}</div>`
