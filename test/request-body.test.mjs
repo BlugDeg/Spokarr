@@ -26,7 +26,8 @@ before(async () => {
   }
   throw new Error('server did not start');
 });
-after(() => { server?.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+// the server saves its state on SIGTERM (#171), so wait for it to exit before removing its folder
+after(async () => { if (server) { const gone = new Promise((r) => server.once('exit', r)); server.kill(); await gone; } fs.rmSync(dir, { recursive: true, force: true }); });
 
 // POST, written in pieces of `piece` bytes like a slow network or a proxy would deliver it
 function post(p, body, piece = 1 << 20) {

@@ -31,7 +31,8 @@ before(async () => {
     await new Promise((r) => setTimeout(r, 100));
   }
 });
-after(() => { child?.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
+// the server saves its state on SIGTERM (#171), so wait for it to exit before removing its folder
+after(async () => { if (child) { const gone = new Promise((r) => child.once('exit', r)); child.kill(); await gone; } fs.rmSync(tmp, { recursive: true, force: true }); });
 const save = async (general) => {
   const t0 = Date.now();
   const r = await fetch(`http://127.0.0.1:${PORT}/api/settings`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: `spokarr_session=${token}` }, body: JSON.stringify({ general }) });
