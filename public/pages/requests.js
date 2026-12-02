@@ -33,7 +33,16 @@ export async function pageRequests(quiet = false) {
   const manager = can('manageRequests');
   if (!manager && filter === 'mine') filter = 'all';
   if (!quiet) v.innerHTML = `<h1 class="page-title">${esc(t('req.title'))}</h1><div class="req-list">${'<div class="skel" style="height:120px"></div>'.repeat(3)}</div>`;
-  const list = await api('/api/requests');
+  let list;
+  try {
+    list = await api('/api/requests');
+  } catch (e) {
+    // a background refresh that fails (Spokarr restarting, a network blip) keeps the page and tries again;
+    // before, the first failure ended the updates for good. Signed out (401): the login page takes over.
+    if (!quiet) throw e;
+    if (e?.status !== 401 && location.hash === '#/requests') timer = setTimeout(() => location.hash === '#/requests' && pageRequests(true), 5000);
+    return;
+  }
   if (location.hash !== '#/requests') return;
   const keys = manager ? Object.keys(FILTERS) : ['all', 'pending', 'active', 'available', 'problems'];
   const count = (k) => list.filter(FILTERS[k]).length;
