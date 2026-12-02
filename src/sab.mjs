@@ -1,6 +1,6 @@
 // SABnzbd download client (usenet)
 import { state } from './store.mjs';
-import { cleanTitle, fetchJson, safeName, trimUrl, UserError } from './util.mjs';
+import { cleanTitle, safeName, trimUrl, UserError } from './util.mjs';
 
 export const sabEnabled = (conf = state.settings.sab) => conf.enabled !== false && !!(conf.url && conf.apiKey);
 
@@ -9,7 +9,17 @@ export async function sab(params, conf = state.settings.sab) {
   // relative 'api' keeps a URL base such as http://host/sabnzbd
   const u = new URL('api', trimUrl(conf.url) + '/');
   for (const [k, v] of Object.entries({ ...params, apikey: conf.apiKey, output: 'json' })) u.searchParams.set(k, v);
-  const d = await fetchJson(u, {}, 15000).catch(() => { throw new UserError('sab_unreachable', { url: conf.url }); });
+  let r;
+  try { r = await fetch(u, { signal: AbortSignal.timeout(15000) }); } catch { throw new UserError('sab_unreachable', { url: conf.url }); }
+  // SABnzbd 4.x refuses a wrong key and a failed hostname check with HTTP 403 and plain text, not JSON:
+  // both were reported as "not reachable", which sent people to check the network (#255)
+  if (r.status === 401 || r.status === 403) {
+    const text = (await r.text().catch(() => '')).trim().slice(0, 200);
+    if (/api key/i.test(text)) throw new UserError('sab_bad_key');
+    throw new UserError('sab_denied', { error: text || `HTTP ${r.status}` });
+  }
+  if (!r.ok) throw new UserError('sab_unreachable', { url: conf.url });
+  const d = await r.json().catch(() => { throw new UserError('sab_unreachable', { url: conf.url }); });
   if (d.status === false && /api key/i.test(d.error || '')) throw new UserError('sab_bad_key');
   return d;
 }
