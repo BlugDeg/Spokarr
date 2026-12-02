@@ -48,7 +48,7 @@ const dict = {
 
     'book.abridged': 'Abridged', 'book.unabridged': 'Unabridged', 'book.by': 'by', 'book.narratedBy': 'narrated by',
     'book.request': 'Request', 'book.requestAgain': 'Request again', 'book.searching': 'Looking for a matching release…',
-    'book.downloadingBtn': 'Downloading', 'book.importingBtn': 'Importing', 'book.pendingBtn': 'Waiting for approval',
+    'book.downloadingBtn': 'Downloading', 'book.importingBtn': 'Importing', 'book.pendingBtn': 'Waiting for approval', 'book.preorderBtn': 'Pre-ordered',
     'book.listen': 'Listen in Audiobookshelf', 'book.releases': 'View releases', 'book.description': 'Description',
     'book.releasesTitle': 'Releases on your indexers', 'book.series': 'Series', 'book.seriesBook': 'Book {n}',
     'book.author': 'Author', 'book.narrator': 'Narrator', 'book.length': 'Length', 'book.edition': 'Edition',
@@ -310,7 +310,7 @@ const dict = {
 
     'book.abridged': 'Gekürzt', 'book.unabridged': 'Ungekürzt', 'book.by': 'von', 'book.narratedBy': 'gelesen von',
     'book.request': 'Anfragen', 'book.requestAgain': 'Erneut anfragen', 'book.searching': 'Suche passendes Release …',
-    'book.downloadingBtn': 'Wird geladen', 'book.importingBtn': 'Wird einsortiert', 'book.pendingBtn': 'Wartet auf Freigabe',
+    'book.downloadingBtn': 'Wird geladen', 'book.importingBtn': 'Wird einsortiert', 'book.pendingBtn': 'Wartet auf Freigabe', 'book.preorderBtn': 'Vorbestellt',
     'book.listen': 'In Audiobookshelf anhören', 'book.releases': 'Releases ansehen', 'book.description': 'Beschreibung',
     'book.releasesTitle': 'Releases bei den Indexern', 'book.series': 'Serie', 'book.seriesBook': 'Band {n}',
     'book.author': 'Autor', 'book.narrator': 'Sprecher', 'book.length': 'Länge', 'book.edition': 'Fassung',
