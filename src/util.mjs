@@ -102,8 +102,14 @@ export const safeName = (s) => String(s || 'Unknown').replace(/[\/\\:*?"<>|]+/g,
 export const stripHtml = (s) => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '')
   .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
   .replace(/\n{3,}/g, '\n\n').trim();
-export const decodeXml = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<')
-  .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").trim();
+// Named and numeric references in one pass: PHP indexers write "Ender&#039;s Game" and "Mis&#233;rables",
+// and decoding &amp; first would turn "&amp;lt;" into "<" instead of "&lt;"
+const XML_NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const fromCode = (m, n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m);
+export const decodeXml = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, (m, hex, dec, name) =>
+    (hex ? fromCode(m, parseInt(hex, 16)) : dec ? fromCode(m, Number(dec)) : XML_NAMED[name.toLowerCase()]))
+  .trim();
 export const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
 /**
  * Cut a name to at most `max` bytes in UTF-8, at a character boundary. File systems limit a name to
