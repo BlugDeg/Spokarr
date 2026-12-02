@@ -59,7 +59,7 @@ state.requests.push(
   { id: 'r2', asin: book(2).asin, book: book(2), status: 'downloading', download: { client: 'sab', ref: 'j2' } },
   { id: 'r3', asin: book(3).asin, book: book(3), status: 'downloading', download: { client: 'sab', ref: 'j3' } },
 );
-const { poll, linking } = await import('../src/requests.mjs');
+const { poll, linking, savedProgressIds } = await import('../src/requests.mjs');
 
 // every save of requests.json ends with the rename of its .tmp file
 let writes = 0;
@@ -117,6 +117,11 @@ test('a finished download does not hold up the poll while it waits for Audiobook
   assert.equal(req.absId, 'li2');
   assert.equal(req.message, null);
   assert.equal(onDisk()[1].absId, 'li2', 'the link is saved');
+  // its progress was compared on the poll where it finished; the next one forgets it
+  assert.ok(savedProgressIds().includes('r2'));
+  await poll();
+  assert.ok(!savedProgressIds().includes('r2'), `still remembered: ${savedProgressIds()}`);
+  assert.ok(savedProgressIds().includes('r1'), 'a running download keeps its entry');
   assert.equal(notices.length, 1, 'one notice once the book is linked');
   assert.match(notices[0].message + notices[0].title, /Book 2/);
 });

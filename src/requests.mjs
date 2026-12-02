@@ -554,7 +554,8 @@ async function linkInAbs(req, tries = 24, { scan = true } = {}) {
     await new Promise((r) => setTimeout(r, 5000));
     if (!linkCurrent(req, dir)) return false;
     uncache('abs:items');
-    const items = await absItems();
+    // a list from after the scan, not the last one kept for page views (#285)
+    const items = await absItems({ fresh: true });
     if (!linkCurrent(req, dir)) return false;
     // Chaptarr's folder names can differ in detail from what Spokarr expects: fall back to the last two
     // parts of the path (Author/Title). Only for Chaptarr: Spokarr knows the exact folder of its own
@@ -678,6 +679,8 @@ export function recoverInterrupted() {
 const lastLook = new Map();
 // the progress of each download as last written to requests.json
 const savedProgress = new Map();
+/** For tests: the requests whose saved progress is remembered. */
+export const savedProgressIds = () => [...savedProgress.keys()];
 // what of a download is worth a write of requests.json; progress, eta and the stall clock are not (#288)
 const persisted = (r) => JSON.stringify([r.status, r.message, r.path, r.absId, r.stalled, r.download, r.linkRetryAt]);
 let recovered = false;
@@ -703,6 +706,9 @@ export async function poll() {
     // the status of every download for minutes, so finished downloads waited to be imported (#84)
     retryRun ??= retrySearches().catch((e) => log('Search again failed:', e.message)).finally(() => { retryRun = null; });
     const active = state.requests.filter((r) => r.status === 'downloading' && r.download);
+    // a download that left `active` was compared at the end of the poll where it finished (or deleted):
+    // its entry goes now, before the early return below, so finished and deleted requests do not pile up
+    for (const id of savedProgress.keys()) if (!active.some((r) => r.id === id)) savedProgress.delete(id);
     for (const req of active) if (!savedProgress.has(req.id)) savedProgress.set(req.id, req.progress || 0);
     const before = new Map(active.map((r) => [r.id, persisted(r)]));
     if (!active.length) return;
