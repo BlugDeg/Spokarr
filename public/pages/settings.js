@@ -6,6 +6,9 @@ import { session } from '../session.js';
 const TABS = ['general', 'abs', 'downloads', 'indexers', 'notifications', 'log', 'about'];
 const REGION_NAMES = { us: 'audible.com (US)', uk: 'audible.co.uk', ca: 'audible.ca', au: 'audible.com.au', in: 'audible.in', de: 'audible.de', fr: 'audible.fr', it: 'audible.it', es: 'audible.es', jp: 'audible.co.jp' };
 const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese', 'turkish'];
+// a stored language that is not in the menu (CONTENT_LANGUAGE=dutch, polish …) stays selectable and
+// selected: otherwise the field shows "–" and the next save of this tab silently drops it
+const withStored = (list, value) => (value && !list.includes(value) ? [...list, value] : list);
 let data = null;
 let libraries = null;
 let genres = null;
@@ -119,7 +122,7 @@ function general() {
   return `<form id="f">
     ${section(t('settings.region'), `<div class="grid-2">
       ${field(t('settings.region'), `<select name="region">${data.regions.map((r) => `<option value="${r}" ${r === g.region ? 'selected' : ''}>${esc(REGION_NAMES[r] || r)}</option>`).join('')}</select>`, t('settings.regionHint'))}
-      ${field(t('settings.language'), `<select name="contentLanguage"><option value="">–</option>${LANGS.map((l) => `<option value="${l}" ${l === g.contentLanguage ? 'selected' : ''}>${esc(languageName(l))}</option>`).join('')}</select>`, t('settings.languageHint', { lang: languageName(data.effectiveLanguage) }))}</div>`)}
+      ${field(t('settings.language'), `<select name="contentLanguage"><option value="">–</option>${withStored(LANGS, g.contentLanguage).map((l) => `<option value="${l}" ${l === g.contentLanguage ? 'selected' : ''}>${esc(languageName(l))}</option>`).join('')}</select>`, t('settings.languageHint', { lang: languageName(data.effectiveLanguage) }))}</div>`)}
     ${section(t('settings.rows'), `
       <div class="row-editor" id="rows">${rows.map(rowEditor).join('')}</div>
       <button type="button" class="btn btn-ghost btn-sm" id="addRow">${icon.plus}${esc(t('settings.addRow'))}</button>`, t('settings.rowsHint'))}
