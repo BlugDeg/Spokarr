@@ -146,6 +146,8 @@ function bindGeneral() {
           genreSort: f.genreSort.value, rowItems: Math.min(50, Math.max(10, Number(f.rowItems.value) || 20)),
           defaultPermissions: { request: f.request.checked, autoApprove: f.autoApprove.checked, manageRequests: f.manageRequests.checked },
         } });
+        // invite links are built from it (users.js): use the new address without a reload
+        session.config.appUrl = data.general.appUrl || '';
         pageSettings('general');
       } catch (err) { toast(errText(err), 'err'); }
     });
