@@ -51,3 +51,11 @@ test('the whole queue paused: the job is paused, without "0:00:00 left"', async 
   assert.equal(st.paused, true);
   assert.equal(st.eta, '');
 });
+
+test("the ENCRYPTED label in SABnzbd's own language (German, French) also fails the download", async () => {
+  for (const label of ['VERSCHLÜSSELT', 'CRYPTÉ']) {
+    queue = { status: 'Idle', paused: false, slots: [{ nzo_id: 'SABnzbd_nzo_oh06_a9i', filename: 'Lab Author - Locked Book', cat: 'audiobooks', status: 'Paused', labels: [label], percentage: '62', timeleft: '0:00:00' }] };
+    const st = await sabStatus('SABnzbd_nzo_oh06_a9i');
+    assert.equal(st.state, 'failed', label);
+  }
+});
