@@ -626,6 +626,10 @@ export function recoverInterrupted() {
   return changed;
 }
 
+// the client did not answer at all (not: answered with an error such as a bad API key)
+const unreachable = (e) => /_unreachable$/.test(e?.code || '') || e?.name === 'TimeoutError' || e?.name === 'AbortError'
+  || (e instanceof TypeError && /fetch failed/i.test(e.message));
+
 // when poll() last looked at each running download (in memory: a restart counts as a gap)
 const lastLook = new Map();
 let recovered = false;
@@ -649,9 +653,20 @@ export async function poll() {
     retryRun ??= retrySearches().catch((e) => log('Search again failed:', e.message)).finally(() => { retryRun = null; });
     const active = state.requests.filter((r) => r.status === 'downloading' && r.download);
     if (!active.length) return;
+    // a client that is off or drops packets cost its full timeout (SABnzbd 15 s) once per download, one
+    // after another: 150 downloads held up the poll – and every other client's finished downloads – for
+    // over half an hour. After one such failure its other downloads wait for the next poll (#283)
+    const down = new Set();
     for (const req of active) {
+      if (down.has(req.download.client)) continue;
       let st;
-      try { st = await clientStatus(req.download); } catch (e) { log('Download status failed:', req.book.title, e.message); continue; }
+      try { st = await clientStatus(req.download); } catch (e) {
+        if (unreachable(e)) {
+          down.add(req.download.client);
+          log('Download status failed:', CLIENT_NAMES[req.download.client] || req.download.client, 'cannot be reached, its downloads are checked on the next poll:', e.message);
+        } else log('Download status failed:', req.book.title, e.message);
+        continue;
+      }
       if (st.state === 'downloading') {
         const now = Date.now();
         // Spokarr was stopped or the host slept: time without a look is not time without progress, so the
