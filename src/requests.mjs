@@ -461,8 +461,10 @@ async function linkInAbs(req, tries = 24) {
     uncache('abs:items');
     const items = await absItems();
     // Chaptarr's folder names can differ in detail from what Spokarr expects: fall back to the last two
-    // parts of the path (Author/Title)
-    const tail = req.path.split('/').filter(Boolean).slice(-2).join('/');
+    // parts of the path (Author/Title). Only for Chaptarr: Spokarr knows the exact folder of its own
+    // imports, and before ABS has scanned it, another folder with the same Author/Title (an older
+    // edition, another library folder) was taken and its metadata overwritten by the match (#98)
+    const tail = req.download?.client === 'chaptarr' ? req.path.split('/').filter(Boolean).slice(-2).join('/') : '';
     const item = items.find((x) => x.path === absPath) || (tail.includes('/') ? items.find((x) => String(x.path || '').endsWith('/' + tail)) : null);
     if (item) {
       req.absId = item.id;
