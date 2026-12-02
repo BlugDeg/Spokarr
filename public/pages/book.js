@@ -33,11 +33,13 @@ async function refresh(asin) {
     if (location.hash !== '#/book/' + asin) return;
     const y = window.scrollY;
     const rel = document.getElementById('relSection');
-    const reopen = !!rel && !rel.hidden && relData && relAsin === asin;
+    // a release search still running keeps its section open too, or the redraw hid it for good (#272)
+    const reopen = !!rel && !rel.hidden && relAsin === asin && (relData || relLoading === asin);
     render(b);
     if (reopen) {
       document.getElementById('relSection').hidden = false;
-      renderReleases(document.getElementById('relBox'), relData, b);
+      if (relData) renderReleases(document.getElementById('relBox'), relData, b);
+      else document.getElementById('relBox').innerHTML = searchingRow();
     }
     window.scrollTo(0, y);
     if (isActive(b)) timer = setTimeout(() => refresh(asin), 5000);
@@ -165,6 +167,7 @@ function render(b) {
 let relData = null;
 let relAsin = null;
 let relOrder = 'score';
+let relLoading = null; // asin of the release search still running
 // Score is the default order the server returns; the rest is a plain local re-sort.
 const REL_ORDERS = {
   score: null,
@@ -186,17 +189,26 @@ function renderReleases(box, rels, b) {
   box.querySelector('[data-rel-order]')?.addEventListener('change', (e) => { relOrder = e.target.value; renderReleases(box, rels, b); });
   bindReleases(b);
 }
+const searchingRow = () => `<div class="rel">${spinner}<div class="name">${esc(t('rel.searching'))}</div></div>`;
 async function loadReleases(b) {
   const sec = document.getElementById('relSection');
-  const box = document.getElementById('relBox');
   sec.hidden = false;
-  box.innerHTML = `<div class="rel">${spinner}<div class="name">${esc(t('rel.searching'))}</div></div>`;
+  document.getElementById('relBox').innerHTML = searchingRow();
   sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  try {
-    renderReleases(box, await api(`/api/book/${b.asin}/releases`), b);
-  } catch (e) {
-    box.innerHTML = `<div class="rel"><div></div><div class="name">${esc(errText(e))}</div></div>`;
-  }
+  if (relLoading === b.asin) return; // a second click while the search runs does not start another (#272)
+  relLoading = b.asin;
+  relAsin = b.asin;
+  relData = null;
+  let rels, err;
+  try { rels = await api(`/api/book/${b.asin}/releases`); } catch (e) { err = e; }
+  if (relLoading !== b.asin) return; // a search for another book took over
+  relLoading = null;
+  // the page may have been redrawn (progress refresh) or left while it searched: write into the box
+  // shown now, and only while this book is still on screen (#272)
+  const box = document.getElementById('relBox');
+  if (location.hash !== '#/book/' + b.asin || !box) return;
+  if (err) box.innerHTML = `<div class="rel"><div></div><div class="name">${esc(errText(err))}</div></div>`;
+  else renderReleases(box, rels, b);
 }
 function bindReleases(b) {
   document.querySelectorAll('#relBox [data-guid]').forEach((btn) => btn.addEventListener('click', () => busy(btn, async () => {
