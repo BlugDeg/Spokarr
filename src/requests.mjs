@@ -7,6 +7,7 @@ import { contentLanguage, getBook, region } from './audible.mjs';
 import { findReleases } from './indexers.mjs';
 import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload } from './downloads.mjs';
 import { chaptarrEnabled, chaptarrSearchAgain, sendToChaptarr } from './chaptarr.mjs';
+import { libraryTitle } from './util.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
 import { cleanTitle, firstAuthor, log, logWarn, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
@@ -421,7 +422,7 @@ async function importDownload(req, storage, keepSource) {
   await flattenSingleFolder(dest);
   // Audiobookshelf metadata file, read on scan
   const meta = {
-    title: cleanTitle(book.title), subtitle: book.subtitle || null, authors, narrators: book.narrators,
+    title: libraryTitle(book.title), subtitle: book.subtitle || null, authors, narrators: book.narrators,
     series: book.series.map((s) => (s.seq ? `${s.title} #${s.seq}` : s.title)), genres: book.genres,
     publishedYear: (book.release || '').slice(0, 4) || null, publisher: book.publisher || null,
     description: book.summary || null, asin: book.manual ? null : book.asin, language: book.language || null,
