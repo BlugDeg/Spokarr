@@ -13,7 +13,7 @@ const TEXT = {
     declined: ['Request declined', 'The request for “{title}” by {user} was declined.'],
     failed: ['Request failed', 'No download for “{title}”: {reason}'],
     stalled: ['Download stalled', '“{title}” has not made progress for {hours} h.'],
-    new_book: ['New book', 'New from {name}: “{title}” (followed by {user}).'],
+    new_book: ['New book', 'New from {name}: “{title}” (followed by {follower}).'],
     test: ['Spokarr test', 'Notifications are working.'],
     requestedBy: 'Requested by', narrator: 'Narrator', open: 'Open in Spokarr',
     reasons: { not_found: 'no matching release found', download_failed: 'download failed', import_failed: 'import failed' },
@@ -25,7 +25,7 @@ const TEXT = {
     declined: ['Anfrage abgelehnt', 'Die Anfrage von {user} für «{title}» wurde abgelehnt.'],
     failed: ['Anfrage fehlgeschlagen', 'Kein Download für «{title}»: {reason}'],
     stalled: ['Download hängt', '«{title}» macht seit {hours} Std. keinen Fortschritt.'],
-    new_book: ['Neues Buch', 'Neu von {name}: «{title}» (gefolgt von {user}).'],
+    new_book: ['Neues Buch', 'Neu von {name}: «{title}» (gefolgt von {follower}).'],
     test: ['Spokarr-Test', 'Benachrichtigungen funktionieren.'],
     requestedBy: 'Angefragt von', narrator: 'Sprecher', open: 'In Spokarr öffnen',
     reasons: { not_found: 'kein passendes Release gefunden', download_failed: 'Download fehlgeschlagen', import_failed: 'Einsortieren fehlgeschlagen' },
@@ -112,6 +112,9 @@ export async function notify(event, req, extra = {}) {
     title: req?.book?.title || '', asin: req?.asin, cover: req?.book?.coverSmall || req?.book?.cover,
     narrator: (req?.book?.narrators || []).join(', '), user: u?.username || '', ...extra,
   };
+  // A new book from a follow was not requested by anyone: the person following it is named in the text,
+  // not as "Requested by" in the Discord message
+  if (event === 'new_book') { info.follower = info.user; info.user = ''; }
   await Promise.all(Object.entries(AGENTS).map(async ([name, send]) => {
     const c = conf[name];
     if (!c?.enabled || !ready(name, c) || !(c.events || []).includes(event)) return;
