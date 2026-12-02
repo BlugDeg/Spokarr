@@ -76,6 +76,11 @@ export async function sendToQbit(reqId, rel) {
   form.set('stopped', 'false');
   if (conf.category) form.set('category', conf.category);
   form.set('tags', tag);
+  // Keep the torrent's own folder even when qBittorrent's default is "Don't create subfolder": then the
+  // content path of a multi-file torrent is the shared save folder, and every other download in it was
+  // imported into the book (#86). root_folder is the same switch for qBittorrent before 4.3.2.
+  form.set('contentLayout', 'Original');
+  form.set('root_folder', 'true');
   const out = await qbit('torrents/add', { method: 'POST', form });
   if (/fail/i.test(String(out))) throw new UserError('qbit_rejected');
   return tag;
@@ -93,7 +98,13 @@ export async function qbitStatus(tag) {
   if (!t) return { state: 'missing' };
   if (t.state === 'error' || t.state === 'missingFiles') return { state: 'failed', message: t.state };
   const p = Number(t.progress) || 0;
-  if (p >= 1 && SEEDING.has(t.state)) return { state: 'done', path: t.content_path || t.save_path, keep: true };
+  if (p >= 1 && SEEDING.has(t.state)) {
+    // a torrent added without its own folder (before the fix above, or by hand): the content path is
+    // the save folder itself, which holds other downloads too, so it is not imported as the book
+    const strip = (x) => String(x || '').replace(/[\\/]+$/, '');
+    if (t.content_path && strip(t.content_path) === strip(t.save_path)) return { state: 'failed', message: 'no own folder – set the content layout to "Original" or "Create subfolder" in qBittorrent and retry' };
+    return { state: 'done', path: t.content_path || t.save_path, keep: true };
+  }
   return {
     state: 'downloading',
     progress: Math.round(p * 1000) / 10,
