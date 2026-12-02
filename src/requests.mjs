@@ -293,10 +293,10 @@ async function submitRequest(user, asin, book, guid = null) {
 export async function autoRequest(user, asin, source) {
   if (!user || (!user.permissions?.request && user.role !== 'admin')) return null;
   if (state.requests.some((r) => r.asin === asin)) return null;
-  // already in the library
-  const owned = await statusResolver().then((st) => st({ asin, title: '', authors: [] })).catch(() => null);
-  if (owned?.state === 'available') return null;
   const book = await bookFor(asin);
+  // already in the library – with title and author, so an item without ASIN is recognised too (#63)
+  const owned = await statusResolver().then((st) => st(book)).catch(() => null);
+  if (owned?.state === 'available') return null;
   const req = await submitRequest(user, asin, book);
   req.source = source;
   await save.requests();
