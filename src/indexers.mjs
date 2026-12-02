@@ -108,14 +108,20 @@ const LANG_TOKENS = {
   english: ['english', 'eng'],
   french: ['french', 'francais', 'truefrench', 'vf', 'vff', 'vfq', 'vf2', 'fre', 'fra'],
   italian: ['italian', 'italiano', 'ita'],
-  spanish: ['spanish', 'espanol', 'spa', 'castellano'],
+  spanish: ['spanish', 'espanol', 'spa', 'esp', 'castellano'],
   japanese: ['japanese', 'jap', 'jpn'],
   turkish: ['turkish', 'turkce', 'tur'],
   dutch: ['dutch', 'nederlands', 'dut', 'nld'],
+  // Languages Audible sells books in: without them a Polish or Russian release counted as a safe match
+  // for an English book. No "por" (Spanish "by") and no "pt" in lower case.
+  polish: ['polish', 'polski', 'pol'],
+  russian: ['russian', 'russkiy', 'rus'],
+  portuguese: ['portuguese', 'portugues', 'brazilian'],
+  swedish: ['swedish', 'svenska', 'swe'],
 };
 // Short codes count only in capitals ("22.11.63.Stephen.King.FR"): in lower case they are common words
 // ("de", "es", "it")
-const LANG_CODES = { german: ['DE'], english: ['EN'], french: ['FR'], italian: ['IT'], spanish: ['ES'], japanese: ['JP'], turkish: ['TR'], dutch: ['NL'] };
+const LANG_CODES = { german: ['DE'], english: ['EN'], french: ['FR'], italian: ['IT'], spanish: ['ES'], japanese: ['JP'], turkish: ['TR'], dutch: ['NL'], polish: ['PL'], russian: ['RU'], portuguese: ['PT'], swedish: ['SV'] };
 // Typical words of an English release name ("11/22/63: A Novel (Unabridged) By Stephen King")
 const ENGLISH_WORDS = /\b(the|and|of|by|novel|unabridged|abridged|narrated)\b/;
 // Words that do not make a title distinctive (articles, "and", "of" …)
