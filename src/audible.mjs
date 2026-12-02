@@ -408,11 +408,17 @@ export async function discoverRows(sortOverride = '') {
  * keywords. A series has no filter of its own: the keyword search is used and the results are
  * narrowed down to items whose series metadata really carries that title, then ordered by part.
  */
-export async function listBy(kind, name, { limit = 100, sort = 'popular' } = {}) {
+/**
+ * Books of an author, narrator or series. `newest` (series only) asks Audible for the newest parts
+ * instead of the best-selling ones: a part that came out last week has hardly any sales yet, and in a
+ * long series ("Die drei ???", 240+ parts) it is not among the first 100 bestsellers. Following a
+ * series needs exactly those parts (#36).
+ */
+export async function listBy(kind, name, { limit = 100, sort = 'popular', newest = false } = {}) {
   const value = String(name || '').trim();
   if (!value) throw new UserError('list_no_name');
   const g = state.settings.general;
-  return cached(`list:${g.region}:${contentLanguage()}:${kind}:${value}:${sort}:${limit}`, 10 * 60e3, async () => {
+  return cached(`list:${g.region}:${contentLanguage()}:${kind}:${value}:${sort}:${limit}${newest ? ':newest' : ''}`, 10 * 60e3, async () => {
     if (kind === 'series') {
       const key = norm(value);
       const partOf = (b) => (b.series || []).find((s) => norm(s.title) === key);
@@ -421,7 +427,7 @@ export async function listBy(kind, name, { limit = 100, sort = 'popular' } = {})
       // Audible counts pages from zero, so this has to run 0..3 like `searchPaged()` - counting from
       // 1 skipped ranks 51-100 and the first request answered a different ranking.
       for (let page = 0; page < 4 && items.length < limit; page++) {
-        const query = { products_sort_by: 'BestSellers', keywords: value, num_results: 50, ...(page ? { page } : {}) };
+        const query = { products_sort_by: newest ? '-ReleaseDate' : 'BestSellers', keywords: value, num_results: 50, ...(page ? { page } : {}) };
         const got = await searchAudible(query, { languageOnly: true });
         if (!got.length) break;
         for (const b of got) {
@@ -430,7 +436,7 @@ export async function listBy(kind, name, { limit = 100, sort = 'popular' } = {})
           items.push(b);
         }
       }
-      const order = sort === 'part' || !SERIES_SORT[sort] ? SERIES_SORT.part(key) : SERIES_SORT[sort];
+      const order = newest ? SERIES_SORT.new : sort === 'part' || !SERIES_SORT[sort] ? SERIES_SORT.part(key) : SERIES_SORT[sort];
       return items.sort(order).slice(0, limit);
     }
     const param = { author: 'author', narrator: 'narrator' }[kind];
