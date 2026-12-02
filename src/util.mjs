@@ -37,6 +37,13 @@ function record(level, args) {
     }).catch(() => {});
   }
 }
+/**
+ * Waits until every queued log line is in the log file. process.exit() does not wait for them: the reason
+ * a start was refused and the lines of a shutdown (saves that failed) reached only the console (#270).
+ */
+export async function flushLog() {
+  for (let c; c !== logChain;) { c = logChain; await c; }
+}
 export const log = (...a) => record(null, a);
 export const logWarn = (...a) => record('warn', a);
 export const logError = (...a) => record('error', a);
