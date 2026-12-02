@@ -60,7 +60,10 @@ async function signOut() {
   start();
 }
 
-function moreMenu() {
+// the open More sheet: the button closes it again instead of stacking a second one (#276)
+let closeSheet = null;
+function moreMenu(fromKey = false) {
+  if (closeSheet?.()) return;
   const back = document.createElement('div');
   back.className = 'sheet-back';
   const u = session.user;
@@ -72,9 +75,23 @@ function moreMenu() {
     <div class="sheet-lang"><span>${esc(t('lang.label'))}</span><div class="lang-switch" role="group" aria-label="Language">${langSwitch()}</div></div>
     <button id="sheetLogout">${icon.logout}${esc(t('nav.signOut'))}</button>
   </div>`;
-  back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('a')) back.remove(); });
-  back.querySelector('#sheetLogout').addEventListener('click', () => { back.remove(); signOut(); });
+  // Escape closes the sheet as a click outside does; focus goes back to the More button (#276)
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    closeSheet = null;
+    if (!back.isConnected) return false; // already gone (language switch, sign-out): open a new one
+    back.remove();
+    moreBtn.focus();
+    return true;
+  };
+  back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('a')) close(); });
+  back.querySelector('#sheetLogout').addEventListener('click', () => { close(); signOut(); });
+  document.addEventListener('keydown', onKey);
+  closeSheet = close;
   document.body.append(back);
+  // opened by keyboard: focus moves into the sheet, not left on the button behind it (#276)
+  if (fromKey) back.querySelector('a, button')?.focus();
 }
 
 function toastSignedIn() { toast(t('invite.alreadySignedIn')); }
@@ -86,7 +103,8 @@ async function route() {
   stopRequests();
   // a dialog belongs to the page it was opened on (back button, links in toasts)
   document.querySelectorAll('.modal-back').forEach((d) => d.remove());
-  const h = location.hash.replace(/^#/, '') || '/';
+  const here = location.hash;
+  const h = here.replace(/^#/, '') || '/';
   window.scrollTo(0, 0);
   try {
     let m;
@@ -116,7 +134,8 @@ async function route() {
     else if ((m = h.match(/^\/settings(?:\/(\w+))?$/)) && isAdmin()) { setActive('settings'); await pageSettings(m[1]); }
     else location.hash = '#/';
   } catch (e) {
-    view().innerHTML = empty(icon.warn, errText(e));
+    // the error of a page the user has left does not replace the page they are on now (#277)
+    if (location.hash === here) view().innerHTML = empty(icon.warn, errText(e));
   }
 }
 
@@ -136,6 +155,8 @@ async function start() {
   session.status = await api('/api/status').catch(() => ({ setupRequired: false }));
   session.user = session.status.user || null;
   if (!session.user) {
+    // a dialog or the More sheet of the ended session must not cover the login (#274)
+    document.querySelectorAll('.modal-back, .sheet-back').forEach((d) => d.remove());
     app.hidden = true;
     authRoot.hidden = false;
     const inv = location.hash.match(/^#\/invite\/([a-f0-9]{48})$/);
@@ -164,8 +185,19 @@ searchInput.addEventListener('input', () => {
   if (q.length < 3) return;
   typing = setTimeout(() => { location.hash = '#/search?q=' + encodeURIComponent(q); }, 600);
 });
-document.getElementById('moreBtn').addEventListener('click', moreMenu);
-window.addEventListener('hashchange', () => (session.user ? route() : start()));
+const moreBtn = document.getElementById('moreBtn');
+moreBtn.addEventListener('click', () => moreMenu());
+// it is a link with role=button: Enter and Space open it as on a real button (#276)
+moreBtn.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  moreMenu(true);
+});
+window.addEventListener('hashchange', () => {
+  // the user went somewhere else: the search they were typing must not pull them back (#277)
+  clearTimeout(typing);
+  return session.user ? route() : start();
+});
 window.addEventListener('spokarr:signedout', () => { if (session.user) { session.user = null; start(); } });
 
 applyStaticTexts();
