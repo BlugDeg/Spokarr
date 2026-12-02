@@ -17,6 +17,9 @@ export function publicUser(u, withStats = false) {
     createdAt: u.createdAt, lastLogin: u.lastLogin || null,
   };
   if (withStats) {
+    // the Users page shows the badge and sets the edit dialog's switch from it: without it every
+    // disabled person looked active, and saving any other change switched them back on (#112)
+    base.disabled = !!u.disabled;
     const mine = state.requests.filter((r) => r.requestedBy === u.id);
     base.requestCount = mine.length;
     base.availableCount = mine.filter((r) => r.status === 'available').length;
