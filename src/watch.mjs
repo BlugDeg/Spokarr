@@ -62,7 +62,8 @@ export async function unfollow(user, id) {
 
 async function checkFollow(f) {
   const user = userOf(f.userId);
-  if (!user) return;
+  // disabled: left unchecked, so the books are still "new" if the person is enabled again
+  if (!user || user.disabled) return;
   const seen = new Set(f.seen || []);
   // Parts of a series that came out before the person followed it were "there today", even when an
   // older version did not list them (it saw only the best-selling parts): known, not new (#36)
@@ -292,7 +293,7 @@ export async function resolveLists(max = 40) {
     // never requested at all.
     for (const x of state.lists.filter((y) => y.asin && !y.requested && !(y.autoFailedAt && now - Date.parse(y.autoFailedAt) < AUTO_RETRY))) {
       const user = userOf(x.userId);
-      if (!user?.lists?.auto) continue;
+      if (!user?.lists?.auto || user.disabled) continue; // not marked requested, so it happens once enabled again
       const n = autoDone.get(user.id) || 0;
       if (n >= AUTO_PER_RUN) continue;
       try {
@@ -342,7 +343,7 @@ export async function runWatchJobs() {
     await save.follows();
     for (const u of state.users) {
       const hc = u.lists?.hardcover;
-      if (!hc?.token || (hc.syncedAt && now - Date.parse(hc.syncedAt) < LIST_EVERY)) continue;
+      if (u.disabled || !hc?.token || (hc.syncedAt && now - Date.parse(hc.syncedAt) < LIST_EVERY)) continue;
       await syncHardcover(u).catch((e) => log(`Hardcover sync for ${u.username} failed:`, e.message));
     }
     await resolveLists();
