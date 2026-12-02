@@ -127,22 +127,47 @@ export const authorFromPath = (p) => {
   return looksLikeName(parent) ? firstAuthor(parent) : '';
 };
 
-export async function absItems() {
+// Last list Audiobookshelf answered, per server and library. A refresh that fails (a big library that
+// takes too long, a restart) keeps using it: an empty list meant "nothing is owned", so book pages
+// offered owned books and follows and reading lists requested them again (#285)
+let lastGood = null;
+
+/**
+ * Playable items of the library. If Audiobookshelf fails and no list was ever loaded, `strict` throws
+ * (the library is unknown, not empty); otherwise an empty list is returned as before.
+ */
+export async function absItems({ strict = false } = {}) {
   if (!absEnabled()) return [];
+  const from = `${cfg().url}|${cfg().libraryId}`;
   return cached('abs:items', 60e3, async () => {
-    const lib = await libraryId();
-    const d = await fetchJson(`${cfg().url}/api/libraries/${lib}/items?limit=0&minified=1`, { headers: headers() });
-    // Only playable audiobooks count as owned: an item that is only an ebook (no audio files), or whose
-    // folder is gone (Audiobookshelf keeps it as "missing" until it is cleaned up), is not the audiobook.
-    // Fields an older Audiobookshelf does not send are not held against the item.
-    const playable = (i) => !i.isMissing && !i.isInvalid && (i.media?.numAudioFiles ?? i.media?.numTracks ?? 1) > 0;
-    return (d.results || []).filter(playable).map((i) => ({
-      id: i.id, path: i.path,
-      asin: i.media?.metadata?.asin || '',
-      key: norm(cleanTitle(i.media?.metadata?.title || '')),
-      author: norm(firstAuthor(i.media?.metadata?.authorName) || i.media?.metadata?.authors?.[0]?.name || authorFromPath(i.path)),
-    }));
-  }).catch((e) => { log('Audiobookshelf unreachable:', e.message); return []; });
+    try {
+      const lib = await libraryId();
+      // The whole library in one answer: on a big library on a slow disk Audiobookshelf needs well over
+      // the usual 20 s. Nobody waits for this but the first page view after a minute (#285)
+      const d = await fetchJson(`${cfg().url}/api/libraries/${lib}/items?limit=0&minified=1`, { headers: headers() }, 60000);
+      // Only playable audiobooks count as owned: an item that is only an ebook (no audio files), or whose
+      // folder is gone (Audiobookshelf keeps it as "missing" until it is cleaned up), is not the audiobook.
+      // Fields an older Audiobookshelf does not send are not held against the item.
+      const playable = (i) => !i.isMissing && !i.isInvalid && (i.media?.numAudioFiles ?? i.media?.numTracks ?? 1) > 0;
+      const items = (d.results || []).filter(playable).map((i) => ({
+        id: i.id, path: i.path,
+        asin: i.media?.metadata?.asin || '',
+        key: norm(cleanTitle(i.media?.metadata?.title || '')),
+        author: norm(firstAuthor(i.media?.metadata?.authorName) || i.media?.metadata?.authors?.[0]?.name || authorFromPath(i.path)),
+      }));
+      lastGood = { from, items };
+      return items;
+    } catch (e) {
+      if (lastGood?.from !== from) throw e;
+      // kept for the next minute too, so a struggling Audiobookshelf is not asked on every page view
+      log('Audiobookshelf unreachable, using the last library list:', e.message);
+      return lastGood.items;
+    }
+  }).catch((e) => {
+    log('Audiobookshelf unreachable:', e.message);
+    if (strict) throw e;
+    return [];
+  });
 }
 
 /**

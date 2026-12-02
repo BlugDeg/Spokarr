@@ -33,8 +33,8 @@ export function publicRequest(r) {
 }
 
 /** Status of a book for the interface: available in the library, or the state of its request. */
-export async function statusResolver() {
-  const items = await absItems();
+export async function statusResolver({ strict = false } = {}) {
+  const items = await absItems({ strict });
   const byAsin = new Map(items.filter((i) => i.asin).map((i) => [i.asin, i]));
   // Title fallback only for library items without ASIN and only with a matching author - a title-only
   // comparison matches every book with the same title. Items with an ASIN match by ASIN alone, so a
@@ -369,8 +369,10 @@ export async function autoRequest(user, asin, source) {
   if (!user || user.disabled || (!user.permissions?.request && user.role !== 'admin')) return null;
   if (state.requests.some((r) => r.asin === asin)) return null;
   const book = await bookFor(asin);
-  // already in the library – with title and author, so an item without ASIN is recognised too (#63)
-  const owned = await statusResolver().then((st) => st(book)).catch(() => null);
+  // already in the library – with title and author, so an item without ASIN is recognised too (#63).
+  // An Audiobookshelf that has never answered throws here: the callers try again later instead of
+  // requesting a book that may well be in the library (#285)
+  const owned = (await statusResolver({ strict: true }))(book);
   if (owned?.state === 'available') return null;
   const req = await submitRequest(user, asin, book);
   req.source = source;
