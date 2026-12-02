@@ -149,11 +149,14 @@ export async function absItems() {
  * Asks Audiobookshelf to scan the library. Never throws: it runs right after an import, when the
  * files are already in the library. An Audiobookshelf that was restarting failed the whole import
  * ("fetch failed"), and retrying it downloaded the book again (#61).
+ * A plain scan, not a forced one: it finds the new folder and reads its metadata.json all the same,
+ * while a forced scan re-reads the metadata.json of every book in the library and so undoes the
+ * chapters, the Audible match and the edits made in Audiobookshelf since (#237).
  */
 export async function absScan() {
   try {
     const lib = await libraryId();
-    const r = await fetch(`${cfg().url}/api/libraries/${lib}/scan?force=1`, { method: 'POST', headers: headers(), signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`${cfg().url}/api/libraries/${lib}/scan`, { method: 'POST', headers: headers(), signal: AbortSignal.timeout(15000) });
     return r.ok;
   } catch (e) {
     log('Audiobookshelf scan failed:', e.message);
