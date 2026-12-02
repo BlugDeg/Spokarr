@@ -134,6 +134,19 @@ export const decodeXml = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]
   .trim();
 export const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
 /**
+ * Spokarr's own address, as links and the SSO callback are built from it. The pages use "#/" routes, so
+ * the address bar shows "https://host/#/…" – pasted like that, the "#" part went into every link and into
+ * the SSO redirect_uri, which identity providers refuse (#268). Only scheme, host and path are kept.
+ */
+export const appUrl = (u) => {
+  const s = String(u || '').trim();
+  try {
+    const x = new URL(s);
+    if (x.protocol === 'http:' || x.protocol === 'https:') return trimUrl(x.origin + x.pathname);
+  } catch { /* not a full address: kept as it was typed */ }
+  return trimUrl(s);
+};
+/**
  * Cut a name to at most `max` bytes in UTF-8, at a character boundary. File systems limit a name to
  * 255 bytes, not characters: 100 Japanese characters are already 300 bytes (#49).
  */

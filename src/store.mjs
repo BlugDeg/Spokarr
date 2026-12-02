@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { initLog, log, logWarn, randomId, trimUrl, UserError } from './util.mjs';
+import { appUrl, initLog, log, logWarn, randomId, trimUrl, UserError } from './util.mjs';
 
 const env = process.env;
 export const DATA_DIR = env.DATA_DIR || '/data';
@@ -79,7 +79,7 @@ function settingsFromEnv() {
       rowItems: 20,
       defaultPermissions: { ...DEFAULT_PERMISSIONS },
       tagRequester: true,
-      appUrl: trimUrl(env.APP_URL),
+      appUrl: appUrl(env.APP_URL),
       notifyLanguage: (env.AUDIBLE_REGION || '').toLowerCase() === 'de' ? 'de' : 'en',
       stallHours: 6,
       updateCheck: env.UPDATE_CHECK !== 'false',
