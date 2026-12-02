@@ -1,12 +1,12 @@
 // Request bodies: a large Goodreads import fits, characters split across chunks survive, other routes stay small
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { startServer } from './spawn-server.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spokarr-test-'));
@@ -17,17 +17,12 @@ let server;
 before(async () => {
   fs.writeFileSync(path.join(dir, 'users.json'), JSON.stringify([{ id: 'u0', absUserId: 'a0', username: 'owner', role: 'admin', owner: true, permissions: {} }]));
   fs.writeFileSync(path.join(dir, 'sessions.json'), JSON.stringify({ [hash]: { userId: 'u0', created: Date.now(), expires: Date.now() + 864e5 } }));
-  port = 20000 + Math.floor(Math.random() * 20000);
   // no Audible in the test: matching the list runs in the background and only logs failures
-  server = spawn(process.execPath, [path.join(root, 'server.mjs')], { env: { ...process.env, DATA_DIR: dir, PORT: String(port), UPDATE_CHECK: 'false' }, stdio: 'ignore' });
-  for (let i = 0; i < 100; i++) {
-    if (await fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.ok, () => false)) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('server did not start');
+  server = await startServer({ DATA_DIR: dir, UPDATE_CHECK: 'false' });
+  port = server.port;
 });
 // the server saves its state on SIGTERM (#171), so wait for it to exit before removing its folder
-after(async () => { if (server) { const gone = new Promise((r) => server.once('exit', r)); server.kill(); await gone; } fs.rmSync(dir, { recursive: true, force: true }); });
+after(async () => { await server?.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 // POST, written in pieces of `piece` bytes like a slow network or a proxy would deliver it
 function post(p, body, piece = 1 << 20) {

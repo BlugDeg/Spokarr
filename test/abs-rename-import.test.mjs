@@ -3,13 +3,10 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { startServer } from './spawn-server.mjs';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'spk-rename-'));
 const absUsers = [{ id: 'abs-root', username: 'root', type: 'root', isActive: true }, { id: 'abs-bob', username: 'bob', type: 'user', isActive: true }];
 let abs, srv, base;
@@ -25,21 +22,13 @@ before(async () => {
     s.end('{}');
   }).listen(0, '127.0.0.1');
   await new Promise((r) => abs.once('listening', r));
-  const port = await new Promise((r) => { const x = net.createServer().listen(0, '127.0.0.1', () => { const p = x.address().port; x.close(() => r(p)); }); });
   // nothing but these two local servers is reached
   const block = path.join(tmp, 'block.mjs');
   fs.writeFileSync(block, `const f = globalThis.fetch; globalThis.fetch = (u, o) => /^http:\\/\\/127\\.0\\.0\\.1[:/]/.test(String(u)) ? f(u, o) : Promise.reject(new Error('blocked'));`);
-  srv = spawn(process.execPath, ['--import', block, path.join(root, 'server.mjs')], {
-    stdio: 'ignore',
-    env: { ...process.env, PORT: String(port), DATA_DIR: path.join(tmp, 'data'), LIBRARY_DIR: path.join(tmp, 'lib'), UPDATE_CHECK: 'false', ABS_URL: `http://127.0.0.1:${abs.address().port}`, ABS_API_KEY: 'k' },
-  });
-  base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 150; i++) {
-    try { await fetch(base + '/api/status'); return; } catch { await new Promise((r) => setTimeout(r, 100)); }
-  }
-  throw new Error(`server did not start on port ${port}`);
+  srv = await startServer({ DATA_DIR: path.join(tmp, 'data'), LIBRARY_DIR: path.join(tmp, 'lib'), UPDATE_CHECK: 'false', ABS_URL: `http://127.0.0.1:${abs.address().port}`, ABS_API_KEY: 'k' }, { preload: block });
+  base = srv.base;
 });
-after(() => { srv?.kill(); abs?.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+after(async () => { await srv?.stop(); abs?.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 async function call(p, cookie, body) {
   const r = await fetch(base + p, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) } });
