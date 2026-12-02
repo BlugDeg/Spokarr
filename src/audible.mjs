@@ -1,6 +1,7 @@
 // Audible catalog (public API, no account needed)
 import fs from 'node:fs';
 import path from 'node:path';
+import { uncache } from './util.mjs';
 import { DATA_DIR, state } from './store.mjs';
 import { cached, fetchJson, log, logWarn, norm, realAuthors, seriesKey, stripHtml, UserError } from './util.mjs';
 
@@ -114,6 +115,8 @@ export async function searchAudible(params, { languageOnly = false } = {}) {
   return out;
 }
 const CATEGORY_TTL = 24 * 3600e3;
+// How long a stand-in for an incomplete build is served before the tree is built again.
+const CATEGORY_RETRY = 30 * 60e3;
 const catUrl = (path = '') => new URL(`https://${region().host}/1.0/catalog/categories${path}`);
 
 /** Sort orders. The API only supports BestSellers and AvgRating in a useful way,
@@ -250,9 +253,16 @@ export async function categoryIndex() {
     throw e;
   }
   // Only a complete tree becomes the new snapshot - a throttled one keeps the previous file.
+  // A stand-in from an earlier incomplete build: served as is until it expires from memory.
+  if (items.fallback) return items;
   if (items.failed) {
     log(`Category tree incomplete (${items.failed} requests failed), snapshot of ${disk ? new Date(disk.at).toISOString() : 'none'} kept`);
-    return items;
+    // The older complete snapshot beats a tree with branches missing (#125). Either one is held for
+    // 30 minutes only, so a complete build is tried again soon instead of a day later.
+    const key = `catindex:${state.settings.general.region}`;
+    const best = Object.assign((disk ? disk.items : items).slice(), { fallback: true });
+    uncache(key);
+    return cached(key, CATEGORY_RETRY, async () => best);
   }
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
