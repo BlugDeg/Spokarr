@@ -182,6 +182,8 @@ async function searchAndStart(req, guid) {
     Object.assign(req, { progress: 0, release: null, nzo: null, download: null, eta: '', stalled: false, updatedAt: new Date().toISOString() });
     req.status = 'not_found';
     req.message = guid ? msg('chosen_gone') : releases.length ? msg('no_safe_match', { count: releases.length }) : msg('nothing_found');
+    // the release picked with the request is gone: Retry searches normally instead of asking for it forever (#120)
+    if (guid && guid === req.chosenGuid) req.chosenGuid = null;
     logWarn('No release:', req.book.title, releases.length ? `– ${releases.length} results, none a safe match` : '– nothing found on the indexers');
     return;
   }
