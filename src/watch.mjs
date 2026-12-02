@@ -12,6 +12,7 @@ const HOUR = 3600e3;
 const FOLLOW_EVERY = 12 * HOUR;
 const LIST_EVERY = 6 * HOUR;
 const NO_MATCH_AGAIN = 7 * 24 * HOUR;
+const AUTO_RETRY = 6 * HOUR; // a failed automatic request from the reading list is tried again after this
 // Automatic requests per person and run – a long list is worked off over several runs
 const AUTO_PER_RUN = 5;
 const KINDS = ['author', 'series'];
@@ -257,13 +258,25 @@ export async function resolveLists(max = 40) {
       } catch (e) { log('Audible lookup failed:', x.title, e.message); break; }
     }
     // automatic requests for matched books nobody has asked for yet
-    for (const x of state.lists.filter((y) => y.asin && !y.requested)) {
+    // An entry counts as handled once autoRequest has answered (a request, or null: already requested, in
+    // the library, no permission). If it failed (Audible or the indexer unreachable), the entry stays open
+    // and is tried again after AUTO_RETRY; it used to be marked requested before the attempt (#43) and so was
+    // never requested at all.
+    for (const x of state.lists.filter((y) => y.asin && !y.requested && !(y.autoFailedAt && now - Date.parse(y.autoFailedAt) < AUTO_RETRY))) {
       const user = userOf(x.userId);
       if (!user?.lists?.auto) continue;
       const n = autoDone.get(user.id) || 0;
       if (n >= AUTO_PER_RUN) continue;
-      x.requested = true;
-      if (await autoRequest(user, x.asin, 'list').catch((e) => log('Automatic request failed:', e.message))) autoDone.set(user.id, n + 1);
+      try {
+        const req = await autoRequest(user, x.asin, 'list');
+        x.requested = true;
+        delete x.autoFailedAt;
+        if (req) autoDone.set(user.id, n + 1);
+      } catch (e) {
+        log('Automatic request failed:', x.title, e.message);
+        x.autoFailedAt = new Date().toISOString();
+        autoDone.set(user.id, n + 1); // a failure uses up a slot too, so an outage costs at most AUTO_PER_RUN tries
+      }
     }
     await save.lists();
   } finally {
