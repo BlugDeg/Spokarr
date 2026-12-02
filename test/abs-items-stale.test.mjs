@@ -27,6 +27,8 @@ const LIST = { results: [
 const realTimeout = AbortSignal.timeout;
 globalThis.fetch = async (u, opts = {}) => {
   u = String(u);
+  // a second library, to switch to in the settings
+  if (u.startsWith('http://abs.test/api/libraries/lib2/items')) return Response.json({ results: [{ id: 'li2', path: '/other/Book', media: { numAudioFiles: 1, metadata: { title: 'Other', authorName: 'X Y', asin: 'B0OTHER001' } } }] });
   if (u.startsWith('http://abs.test/api/libraries/lib1/items')) {
     listTimeout = opts.signal?.timeoutMs ?? 0;
     listCalls++;
@@ -133,7 +135,7 @@ test('with a last good list and an expired cache, the old list comes at once whi
 });
 
 test('after an import (cache cleared), a new list every try; only a failure under a minute old is skipped', async () => {
-  // linkInAbs: a scan, then every 5 s uncache('abs:items') and the item list
+  // linkInAbs: a scan, then every 5 s uncache('abs:items') and absItems({ fresh: true })
   minutePasses();
   abs = 'up';
   uncache('abs:items');
@@ -142,17 +144,17 @@ test('after an import (cache cleared), a new list every try; only a failure unde
   for (let i = 0; i < 3; i++) {
     skew += 5e3;
     uncache('abs:items');
-    assert.equal((await absItems()).length, 1);
+    assert.equal((await absItems({ fresh: true })).length, 1);
   }
   assert.equal(listCalls - calls, 3, 'with Audiobookshelf healthy, each try asks it');
   abs = 'down';
   skew += 5e3;
   uncache('abs:items');
-  assert.equal((await absItems()).length, 1, 'failed: the last good list');
+  assert.equal((await absItems({ fresh: true })).length, 1, 'failed: the last good list');
   for (let i = 0; i < 3; i++) {
     skew += 5e3;
     uncache('abs:items');
-    const r = await within(absItems(), 0);
+    const r = await within(absItems({ fresh: true }), 0);
     assert.ok(r.done && r.value.length === 1, 'answered at once with the last good list');
   }
   assert.equal(listCalls - calls, 4, 'the failure is not retried within the minute');
@@ -167,12 +169,53 @@ test('a cleared cache with a hung Audiobookshelf: the import waits at most 20 s,
   abs = 'hang';
   uncache('abs:items');
   mock.timers.enable({ apis: ['setTimeout'] });
-  const linking = await within(absItems(), 20e3).finally(() => mock.timers.reset());
+  const linking = await within(absItems({ fresh: true }), 20e3).finally(() => mock.timers.reset());
   assert.ok(linking.done && linking.value.length === 1, 'after 20 s the last good list');
   hungTimesOut();
   await flush();
   skew += 5e3;
   uncache('abs:items');
-  const next = await within(absItems(), 0);
+  const next = await within(absItems({ fresh: true }), 0);
   assert.ok(next.done, 'the next try, within the minute after the failure, at once');
+});
+
+test('a page view while an import has just cleared the cache gets the last good list at once', async (t) => {
+  t.after(() => endHung((h) => h.resolve(Response.json(LIST))));
+  minutePasses();
+  abs = 'up';
+  uncache('abs:items');
+  await absItems({ fresh: true }); // a good list, seconds old
+  abs = 'hang'; // a slow list
+  skew += 5e3;
+  uncache('abs:items'); // linkInAbs, between two tries
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const view = statusResolver();
+    let done = false;
+    view.then(() => { done = true; }, () => { done = true; });
+    await flush();
+    mock.timers.tick(50);
+    await flush();
+    assert.ok(done, 'answered within 50 ms, without waiting for the list');
+    assert.equal((await view)(book)?.state, 'available');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('after the library is changed in the settings, nobody joins a fetch still running for the old one', async (t) => {
+  t.after(() => { endHung((h) => h.resolve(Response.json(LIST))); state.settings.abs.libraryId = 'lib1'; });
+  minutePasses();
+  abs = 'hang';
+  uncache('abs:items');
+  absItems().catch(() => {}); // a page view: the list of lib1 is on its way
+  await flush();
+  assert.ok(hung, 'the fetch for the old library runs');
+  state.settings.abs.libraryId = 'lib2'; // what saving the settings does
+  uncache('abs:');
+  const after = absItems({ strict: true });
+  await flush();
+  endHung((h) => h.resolve(Response.json(LIST))); // the old library answers now
+  const items = await after;
+  assert.deepEqual(items.map((i) => i.id), ['li2'], 'the new library, not the old one');
 });
