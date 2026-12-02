@@ -65,6 +65,10 @@ export async function sendToQbit(reqId, rel) {
   const tag = `spokarr-${reqId}`;
   const form = new FormData();
   form.set('urls', rel.link);
+  // started even when qBittorrent is set to add torrents stopped: a stopped download never finishes, and a
+  // paused one is never reported as stalled (qBittorrent 4.x reads "paused", 5.x "stopped")
+  form.set('paused', 'false');
+  form.set('stopped', 'false');
   if (conf.category) form.set('category', conf.category);
   form.set('tags', tag);
   const out = await qbit('torrents/add', { method: 'POST', form });
