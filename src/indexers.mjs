@@ -1,6 +1,7 @@
 // Newznab indexers and release scoring
 import { contentLanguage } from './audible.mjs';
 import { clientFor } from './downloads.mjs';
+import { volumeOf } from './util.mjs';
 import { state } from './store.mjs';
 import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, LATIN_FOLD, log, norm, trimUrl, UserError, WORD_SEP } from './util.mjs';
 
@@ -134,6 +135,11 @@ export function scoreRelease(book, rel) {
   const plus = [];
   let s = Math.round(hit * 60);
   if (hit < 0.75) minus.push('title_mismatch');
+  // The release names another volume of the series ("Book 1" for "Book 2", "Part 2 of 2" for "Part 1 of
+  // 2"): the title words match all the same, because the number is the only difference
+  const wantVol = volumeOf(book.title) ?? volumeOf(book.subtitle);
+  const relVol = wantVol == null ? null : volumeOf(rel.title);
+  if (relVol != null && relVol !== wantVol) { s -= 50; minus.push('wrong_volume'); }
 
   const authWords = book.authors.flatMap((x) => norm(x).split(' ')).filter((w) => w.length > 2);
   const narrWords = book.narrators.flatMap((x) => norm(x).split(' ')).filter((w) => w.length > 2);
@@ -183,7 +189,7 @@ export function scoreRelease(book, rel) {
   // name it is most likely the current edition – shown, but never picked automatically
   const narratorMissing = book.requireNarrator && !plus.includes('narrator');
   if (narratorMissing) minus.push('narrator_missing');
-  return { score: s, ok: hit >= 0.75 && s >= 50 && !minus.includes('wrong_language') && !minus.includes('no_seeders') && !narratorMissing && !authorMissing, minus, plus };
+  return { score: s, ok: hit >= 0.75 && s >= 50 && !minus.includes('wrong_language') && !minus.includes('wrong_volume') && !minus.includes('no_seeders') && !narratorMissing && !authorMissing, minus, plus };
 }
 
 export async function findReleases(book) {

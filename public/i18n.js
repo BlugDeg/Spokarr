@@ -58,6 +58,7 @@ const dict = {
     'rel.searching': 'Searching your indexers…', 'rel.none': 'No results on your indexers.', 'rel.download': 'Download',
     'rel.plus.narrator': 'Narrator in name', 'rel.plus.author': 'Author in name', 'rel.minus.author_missing': 'Author not named', 'rel.plus.language': 'Language matches', 'rel.plus.unabridged': 'Unabridged',
     'rel.minus.title_mismatch': 'Title does not match', 'rel.minus.wrong_language': 'Different language',
+    'rel.minus.wrong_volume': 'Another volume of the series',
     'rel.minus.drama': 'Dramatization, not a reading', 'rel.minus.abridged': 'Abridged edition',
     'rel.minus.too_small': 'Too small for the length', 'rel.minus.too_large': 'Unusually large',
 
@@ -319,6 +320,7 @@ const dict = {
     'rel.searching': 'Suche bei den Indexern …', 'rel.none': 'Keine Treffer bei den Indexern.', 'rel.download': 'Laden',
     'rel.plus.narrator': 'Sprecher im Namen', 'rel.plus.author': 'Autor im Namen', 'rel.minus.author_missing': 'Autor nicht genannt', 'rel.plus.language': 'Sprache passt', 'rel.plus.unabridged': 'Ungekürzt',
     'rel.minus.title_mismatch': 'Titel passt nicht', 'rel.minus.wrong_language': 'Andere Sprache',
+    'rel.minus.wrong_volume': 'Anderer Teil der Reihe',
     'rel.minus.drama': 'Hörspiel statt Lesung', 'rel.minus.abridged': 'Gekürzte Fassung',
     'rel.minus.too_small': 'Zu klein für die Länge', 'rel.minus.too_large': 'Ungewöhnlich gross',
 
