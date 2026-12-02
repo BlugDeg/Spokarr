@@ -30,15 +30,32 @@ export async function sendToSab(book, rel) {
 }
 
 /** State of one job: downloading (with progress), done (with path), failed, or missing. */
+
+// SABnzbd writes the "ENCRYPTED" label in its own interface language (T("ENCRYPTED") in
+// sabnzbd/nzb/object.py); the queue has no other sign of it. Every translation SABnzbd 5.1.3 ships (#251)
+const ENCRYPTED = new Set(['ENCRYPTED', 'ŠIFROVANÉ', 'KRYPTEREDE', 'VERSCHLÜSSELT', 'ENCRIPTADO', 'SALATTU', 'CRYPTÉ', 'מוצפן',
+  'CRITTOGRAFATO', 'KRYPTERT', 'VERSLEUTELD', 'ZASZYFROWANY', 'CRIPTOGRAFADO', 'ENCRIPTAT', 'ЗАШИФРОВАН', 'ШИФРИРАНО',
+  'KRYPTERAT', 'ŞİFRELENMİŞ', '*加密*']);
+
 export async function sabStatus(nzo) {
   // Only this job: a page of the queue ("limit: 200") missed jobs queued behind 200 others, which then
   // counted as missing and failed while SABnzbd kept downloading them (#41). A version that ignores
   // nzo_ids answers with the whole queue (no limit), and the job is still found by its id.
   const q = await sab({ mode: 'queue', nzo_ids: nzo });
   const s = (q.queue?.slots || []).find((x) => x.nzo_id === nzo);
-  if (s) return { state: 'downloading', progress: Number(s.percentage) || 0, eta: s.timeleft || '', paused: s.status === 'Paused', queued: s.status === 'Queued' };
+  if (s) {
+    // SABnzbd pauses a job with a password-protected RAR (pause_on_pwrar, on by default) – a release that
+    // will never unpack, not a pause someone chose: it stayed "Paused" for good, without a stall alert (#251)
+    if ((s.labels || []).some((l) => ENCRYPTED.has(String(l)))) return { state: 'failed', message: 'encrypted RAR (paused by SABnzbd)' };
+    // the whole queue paused: the jobs stay "Queued" with "0:00:00" left, only the queue says paused (#253)
+    const paused = s.status === 'Paused' || q.queue?.paused === true;
+    return { state: 'downloading', progress: Number(s.percentage) || 0, eta: paused ? '' : s.timeleft || '', paused, queued: s.status === 'Queued' };
+  }
   const h = await sab({ mode: 'history', nzo_ids: nzo });
-  const slot = h.history?.slots?.[0];
+  let slot = h.history?.slots?.[0];
+  // "Archive all completed jobs" (SABnzbd 4.2+): a finished job is only listed with archive=1, and the
+  // download counted as missing and failed while the book sat in the complete folder (#252)
+  if (!slot) slot = (await sab({ mode: 'history', nzo_ids: nzo, archive: 1 })).history?.slots?.[0];
   if (!slot) return { state: 'missing' };
   if (slot.status === 'Completed') return { state: 'done', path: slot.storage };
   if (slot.status === 'Failed') return { state: 'failed', message: slot.fail_message || '' };
