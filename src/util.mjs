@@ -134,14 +134,24 @@ const cacheMap = new Map();
 // Calls that are still running, per key. Without this, two callers that hit a cold cache at the same
 // time build the same thing twice - measured on a cold start: 1128 category requests instead of 564.
 const pending = new Map();
+// Expired entries are only replaced when the same key comes up again, and most keys never do (every
+// search text is a key of its own). So every 100th write also drops whatever has expired (#129).
+let cacheWrites = 0;
+const sweepCache = () => {
+  const now = Date.now();
+  for (const [k, v] of cacheMap) if (v.until <= now) cacheMap.delete(k);
+};
+export const cacheSize = () => cacheMap.size;
 export async function cached(key, ttlMs, fn) {
   const hit = cacheMap.get(key);
   if (hit && hit.until > Date.now()) return hit.value;
+  if (hit) cacheMap.delete(key);
   const running = pending.get(key);
   if (running) return running;
   const p = (async () => {
     try {
       const value = await fn();
+      if (++cacheWrites % 100 === 0) sweepCache();
       cacheMap.set(key, { value, until: Date.now() + ttlMs });
       return value;
     } finally {
