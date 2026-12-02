@@ -39,13 +39,22 @@ export async function clientStatus(download) {
   return st;
 }
 
-/** Remote path mapping: the client may see the disk under another path than Spokarr does. */
+// A download client on Windows reports D:\Torrents\Book or \\nas\share\Book (Deluge and Transmission
+// even mix in a "/" before the name). Such paths are compared with "/" and, like Windows, without case.
+const WINDOWS = /^([a-z]:[\\/]|\\\\)/i;
+const slashes = (p) => (WINDOWS.test(p) ? p.replace(/\\/g, '/') : p);
+
+/** Remote path mapping: the client may see the disk under another path than Spokarr does (#57). */
 export function mapPath(client, p) {
   const conf = state.settings[client] || {};
-  const from = (conf.pathFrom || '').replace(/\/+$/, '');
-  const to = (conf.pathTo || '').replace(/\/+$/, '');
-  if (!from || !to || !p) return p;
-  return p === from || p.startsWith(from + '/') ? to + p.slice(from.length) : p;
+  const rawFrom = String(conf.pathFrom || '').trim();
+  const from = slashes(rawFrom).replace(/\/+$/, ''); // "/" becomes "": everything maps
+  const to = String(conf.pathTo || '').trim().replace(/\/+$/, '');
+  if (!rawFrom || !to || !p) return p;
+  const path = slashes(p);
+  const fold = WINDOWS.test(rawFrom) ? (x) => x.toLowerCase() : (x) => x;
+  const under = fold(path) === fold(from) || fold(path).startsWith(fold(from) + '/');
+  return under ? to + path.slice(from.length) : p;
 }
 
 export async function removeClientDownload(download) {
