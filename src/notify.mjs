@@ -92,7 +92,10 @@ async function sendDiscord(conf, event, info) {
 
 async function sendNtfy(conf, event, info) {
   const m = compose(event, info);
-  const server = trimUrl(conf.server || 'https://ntfy.sh');
+  let server = trimUrl(conf.server || 'https://ntfy.sh');
+  // The ntfy app shows topic links like https://ntfy.sh/mytopic, and that was pasted as the server: ntfy
+  // then published Spokarr's JSON as the plain text of the message, and the test still said ok (#257)
+  if (conf.topic && server.endsWith('/' + conf.topic)) server = server.slice(0, -conf.topic.length - 1);
   await post(server, {
     topic: conf.topic, title: m.title, message: m.body, tags: [NTFY_TAGS[event]],
     priority: event === 'failed' || event === 'stalled' ? 4 : 3,
