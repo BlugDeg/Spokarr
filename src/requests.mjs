@@ -349,6 +349,9 @@ export async function requestWithRelease(user, asin, guid) {
 export async function declineRequest(admin, id) {
   const req = state.requests.find((r) => r.id === id);
   if (!req) throw new UserError('not_found', {}, 404);
+  // Only a request that still waits for a decision: not one another manager has just approved and is
+  // being searched or downloaded (the download would keep running unfollowed) (#143)
+  if (req.status !== 'pending' || starting.has(req.id)) throw new UserError('already_requested', {}, 409);
   Object.assign(req, { status: 'declined', decidedBy: admin.id, updatedAt: new Date().toISOString() });
   notify('declined', req);
   await save.requests();
