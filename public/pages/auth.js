@@ -29,7 +29,9 @@ export function renderLogin(root, onDone) {
   // ?autoLaunch=0 (as in Audiobookshelf) skips the redirect and shows the password form
   const bypass = query.get('autoLaunch') === '0';
   let signedOut = false;
-  try { signedOut = sessionStorage.getItem('spokarr_signed_out') === '1'; sessionStorage.removeItem('spokarr_signed_out'); } catch { /* private mode */ }
+  // kept until the person signs in again: removed on the first look, a reload of the login page went
+  // straight back to the provider, which signed the same person in again without asking (#245)
+  try { signedOut = sessionStorage.getItem('spokarr_signed_out') === '1'; } catch { /* private mode */ }
   if (signedOut) lastSsoErr = '';
   if (ssoErrParam) lastSsoErr = ssoErrParam;
   const ssoErr = lastSsoErr;
@@ -52,6 +54,8 @@ export function renderLogin(root, onDone) {
       ${setup ? `<button class="btn btn-link" type="button" id="changeAbs">${esc(t('setup.change'))}</button>` : ''}
     </form>`);
   const form = root.querySelector('#loginForm');
+  const signingIn = () => { try { sessionStorage.removeItem('spokarr_signed_out'); } catch { /* private mode */ } };
+  root.querySelector('.sso-btn')?.addEventListener('click', signingIn);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = root.querySelector('#loginError');
@@ -62,6 +66,7 @@ export function renderLogin(root, onDone) {
         const r = await post('/api/auth/login', { username: fd.get('username'), password: fd.get('password') });
         session.user = r.user;
       });
+      signingIn();
       onDone();
     } catch (ex) {
       err.textContent = errText(ex);
