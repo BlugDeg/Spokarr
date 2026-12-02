@@ -616,7 +616,7 @@ try {
   process.exit(1);
 }
 server.listen(PORT, () => {
-  log(`Spokarr ${VERSION} listening on port ${PORT} (Audible ${state.settings.general.region}, language ${contentLanguage()})`);
+  log(`Spokarr ${VERSION} listening on port ${server.address().port} (Audible ${state.settings.general.region}, language ${contentLanguage()})`);
   // Only warm up when genres are in use - see warmGenres().
   if ((state.settings.general.discoverGenres || []).length) setTimeout(() => warmGenres(), 4000);
   startUpdateCheck(VERSION);

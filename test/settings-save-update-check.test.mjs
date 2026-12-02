@@ -5,10 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { startServer } from './spawn-server.mjs';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'spokarr-test-'));
 const data = path.join(tmp, 'data');
 fs.mkdirSync(data);
@@ -22,17 +20,14 @@ fs.writeFileSync(pre, `import fs from 'node:fs'; const real = globalThis.fetch;
 globalThis.fetch = (u, o = {}) => /127\\.0\\.0\\.1/.test(String(u)) ? real(u, o)
   : fs.existsSync(${JSON.stringify(ghOk)}) ? Promise.resolve(Response.json({ tag_name: 'v9.9.9', html_url: 'https://example.invalid/r' }))
   : new Promise((_, rej) => o.signal?.addEventListener('abort', () => rej(o.signal.reason)));`);
-const PORT = 5600 + Math.floor(Math.random() * 300);
+let PORT;
 let child;
 before(async () => {
-  child = spawn(process.execPath, ['--import', pre, path.join(root, 'server.mjs')], { env: { ...process.env, DATA_DIR: data, LIBRARY_DIR: tmp, PORT: String(PORT) }, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) {
-    if (await fetch(`http://127.0.0.1:${PORT}/`).then(() => true, () => false)) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
+  child = await startServer({ DATA_DIR: data, LIBRARY_DIR: tmp }, { preload: pre });
+  PORT = child.port;
 });
 // the server saves its state on SIGTERM (#171), so wait for it to exit before removing its folder
-after(async () => { if (child) { const gone = new Promise((r) => child.once('exit', r)); child.kill(); await gone; } fs.rmSync(tmp, { recursive: true, force: true }); });
+after(async () => { await child?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
 const save = async (general) => {
   const t0 = Date.now();
   const r = await fetch(`http://127.0.0.1:${PORT}/api/settings`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: `spokarr_session=${token}` }, body: JSON.stringify({ general }) });
