@@ -149,16 +149,21 @@ function addToList(user, source, rows) {
   let added = 0;
   const now = new Date().toISOString();
   const keep = new Set();
+  // books the person removed from their list here stay removed while they are on the shelf
+  const removed = new Set(user.lists?.removed?.[source] || []);
   for (const r of rows) {
     const title = String(r.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
     const author = String(r.author || '').replace(/\s+/g, ' ').trim().slice(0, 200);
     if (!title || !author) continue;
     const extId = String(r.id || `${norm(title)}|${norm(author)}`).slice(0, 80);
     keep.add(extId);
+    if (removed.has(extId)) continue;
     if (state.lists.some((x) => x.userId === user.id && x.source === source && x.extId === extId)) continue;
     state.lists.push({ id: randomId(4), userId: user.id, source, extId, title, author, isbn: String(r.isbn || '').replace(/[^0-9X]/gi, '').slice(0, 13), asin: null, book: null, checkedAt: null, addedAt: now });
     added++;
   }
+  // a book taken off the shelf is forgotten, so adding it there again later brings it back
+  if (removed.size && keep.size) user.lists.removed[source] = [...removed].filter((x) => keep.has(x));
   return { added, keep };
 }
 
@@ -265,8 +270,14 @@ export async function syncHardcover(user) {
 export async function removeFromList(user, id) {
   const i = state.lists.findIndex((x) => x.id === id && x.userId === user.id);
   if (i < 0) throw new UserError('not_found', {}, 404);
-  state.lists.splice(i, 1);
-  await save.lists();
+  const [x] = state.lists.splice(i, 1);
+  // Remembered: the next Hardcover sync or Goodreads import would add it again, and with "request
+  // automatically" request it once it shows up on Audible
+  if (x.extId) {
+    const r = user.lists?.removed || {};
+    user.lists = { ...user.lists, removed: { ...r, [x.source]: [...new Set([...(r[x.source] || []), x.extId])] } };
+  }
+  await Promise.all([save.lists(), save.users()]);
 }
 
 /**
