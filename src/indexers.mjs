@@ -176,8 +176,11 @@ export function scoreRelease(book, rel) {
   if (book.drama === true) { if (isDrama(n)) { s += 15; plus.push('drama'); } else { s -= 20; minus.push('not_drama'); } }
   const unabr = /\bungekuerzt\b|\bunabridged\b/.test(n);
   const abr = !unabr && /\bgekuerzt\b|\babridged\b/.test(n);
-  if (unabr && !book.abridged) { s += 5; plus.push('unabridged'); }
-  if (abr && !book.abridged) { s -= 25; minus.push('abridged'); }
+  // German names mostly write it with the -e ending: "Ungekürzte Lesung", "Gekürzte Lesung"
+  const unabridged = unabr || /\bungekuerzte\b/.test(n);
+  const abridged = !unabridged && (abr || /\bgekuerzte\b/.test(n));
+  if (unabridged && !book.abridged) { s += 5; plus.push('unabridged'); }
+  if (abridged && !book.abridged) { s -= 25; minus.push('abridged'); }
 
   if (book.minutes && rel.size) {
     const mbPerMin = rel.size / 1048576 / book.minutes;
