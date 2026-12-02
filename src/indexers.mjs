@@ -251,7 +251,13 @@ export async function findReleases(book) {
     for (const q of queries) {
       try {
         for (const r of await src.run(q)) if (!seen.has(r.guid)) seen.set(r.guid, r);
-      } catch (e) { errors.push(e); log('Search failed:', src.name, q, e.message); }
+      } catch (e) {
+        errors.push(e);
+        log('Search failed:', src.name, q, e.message);
+        // Prowlarr waits up to 150 s per query: two more after a timeout kept an approve or "View releases"
+        // waiting 7.5 minutes, long past a reverse proxy's 60 s. The other sources still run (#247)
+        if (e?.code === 'prowlarr_timeout') break;
+      }
     }
   }));
   if (!seen.size && errors.length) throw errors[0];
