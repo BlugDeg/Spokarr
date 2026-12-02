@@ -115,6 +115,9 @@ export async function transmissionStatus(hash) {
     eta: t.eta > 0 && t.eta < 8640000 ? fmtEta(t.eta) : '',
     paused: t.status === 0,
     queued: t.status === 3 || t.status === 1,
+    // error 2: the tracker refused the torrent ("Unregistered torrent" on a private tracker). It sat at
+    // 0 % without a word until the stall alert hours later; show what the tracker said (#259)
+    ...(t.error === 2 && t.errorString ? { message: t.errorString } : {}),
   };
 }
 
