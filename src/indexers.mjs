@@ -228,6 +228,8 @@ export async function findReleases(book) {
       if (!clientFor(r.protocol)) { sc.minus.push('no_client'); sc.ok = false; }
       return { ...r, ...sc };
     })
-    .sort((a, b) => b.score - a.score || (b.seeders ?? 0) - (a.seeders ?? 0))
+    // usable releases first: the list is cut to 40, and releases that can't be downloaded (no client for
+    // their protocol, wrong language …) must not push a usable one out of it
+    .sort((a, b) => b.ok - a.ok || b.score - a.score || (b.seeders ?? 0) - (a.seeders ?? 0))
     .slice(0, 40);
 }
