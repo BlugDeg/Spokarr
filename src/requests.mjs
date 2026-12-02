@@ -154,6 +154,12 @@ async function startDownload(req, guid) {
   starting.add(req.id);
   try {
     await searchAndStart(req, guid);
+    // Deleted while the search ran (it can take a minute): nothing would follow this download, it would
+    // never be imported nor removed, and requesting the book again would download it a second time
+    if (!state.requests.includes(req)) {
+      if (req.download) await removeClientDownload(req.download).catch((e) => log('Removing download of a deleted request failed:', e.message));
+      throw new UserError('not_found', {}, 404);
+    }
   } catch (e) {
     if (stranded(req)) {
       markFailed(req, e.message);
