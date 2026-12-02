@@ -4,10 +4,15 @@ import { trimUrl, UserError } from './util.mjs';
 
 export const transmissionEnabled = (conf = state.settings.transmission) => !!conf && conf.enabled === true && !!conf.url;
 
-/** "http://host:9091" → ".../transmission/rpc"; a full RPC address (custom rpc-url) is kept as it is. */
+/**
+ * "http://host:9091" → ".../transmission/rpc"; a full RPC address (custom rpc-url) is kept as it is.
+ * The address of Transmission's web UI (".../transmission/web/", where "/" redirects to) and a
+ * "/transmission" base as other apps ask for it lead to the same RPC address: both ended in 404/405 (#262).
+ */
 export const rpcUrl = (url) => {
-  const u = trimUrl(url);
-  return /\/rpc$/.test(u) ? u : `${u}/transmission/rpc`;
+  const u = trimUrl(String(url || '').replace(/#.*$/, ''));
+  if (/\/rpc$/.test(u)) return u;
+  return `${u.replace(/\/transmission(\/web)?$/, '')}/transmission/rpc`;
 };
 
 // Transmission's CSRF protection: every answer 409 carries the session id to send along
@@ -31,6 +36,9 @@ export async function transmission(method, args = {}, conf = state.settings.tran
   }
   if (r.status === 401) throw new UserError('transmission_bad_login');
   if (r.status === 403) throw new UserError('transmission_forbidden');
+  // Host whitelist (on by default while authentication is off): the name Spokarr calls Transmission by,
+  // e.g. the Docker service name, is not listed – this was only "error (421)" (#261)
+  if (r.status === 421) throw new UserError('transmission_host_whitelist', { host: new URL(url).hostname });
   if (!r.ok) throw new UserError('transmission_error', { status: r.status });
   const d = await r.json().catch(() => null);
   if (!d) throw new UserError('transmission_error', { status: r.status });
