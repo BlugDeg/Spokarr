@@ -47,3 +47,12 @@ test('a declined request can still be requested again', async () => {
   assert.equal(r.status, 'pending');
   assert.equal(r.requestedBy, 'ub');
 });
+
+test('an approved "not found" book that is only searched again now and then can be requested again', async () => {
+  state.settings.general.retryHours = 12;
+  const past = new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10);
+  Object.assign(state.requests[0], { book: { ...book, release: past }, message: { code: 'nothing_found' }, searchedAt: new Date().toISOString() });
+  const r = await createRequest(state.users.find((u) => u.id === 'ub'), book.asin);
+  assert.equal(r.status, 'pending');
+  assert.equal(r.requestedBy, 'ub');
+});
