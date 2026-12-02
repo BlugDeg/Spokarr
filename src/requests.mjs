@@ -107,7 +107,15 @@ export function nextSearchAt(req) {
   // request says ("Spokarr searches on …"), and nothing else would ever search it (#94)
   const later = releaseLater(req.book);
   if (later) return later;
-  if (req.message?.code === 'not_released') return Date.parse(req.searchedAt || req.updatedAt || '') || Date.now();
+  if (req.message?.code === 'not_released') {
+    const searched = Date.parse(req.searchedAt || req.updatedAt || '') || 0;
+    const release = Date.parse(String(req.book?.release || '').slice(0, 10) + 'T00:00:00Z') || 0;
+    // not searched since the release: due now
+    if (searched < release) return searched || Date.now();
+    // searched after the release and still "not released": that search failed (indexer down). Wait like
+    // any other retry instead of every round – with search again off, every 12 hours
+    return searched + (h || 12) * 3600e3;
+  }
   if (!h) return null;
   const base = Date.parse(req.searchedAt || req.updatedAt || '') || Date.now();
   return base + h * 3600e3;

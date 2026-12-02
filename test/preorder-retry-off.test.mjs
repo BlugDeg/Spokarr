@@ -38,3 +38,14 @@ test('search again off: the pre-order is searched once it is released, then not 
   assert.equal(req.message?.code, 'nothing_found');
   assert.equal(nextSearchAt(req), null); // and with the setting off, that was the only one
 });
+
+test('a failed search after the release date is not repeated every round', () => {
+  const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const failed = { status: 'not_found', decidedBy: 'adm', searchedAt: new Date().toISOString(),
+    message: { code: 'not_released' }, book: { ...req.book, release: yesterday } };
+  const next = nextSearchAt(failed);
+  assert.ok(next > Date.now() + 11 * 3600e3, 'waits about 12 hours with search again off');
+  state.settings.general.retryHours = 2;
+  assert.ok(nextSearchAt(failed) < Date.now() + 3 * 3600e3, 'or the configured retry interval');
+  state.settings.general.retryHours = 0;
+});
