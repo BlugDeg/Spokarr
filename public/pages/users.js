@@ -64,11 +64,18 @@ function editUser(u) {
       </div>
     </form>`);
   const form = m.querySelector('#userForm');
-  const syncPerms = () => {
+  const syncPerms = (changed = false) => {
     const admin = form.role.value === 'admin';
-    PERMS.forEach((p) => { form[p].disabled = admin; if (admin) form[p].checked = true; });
+    PERMS.forEach((p) => {
+      form[p].disabled = admin;
+      if (admin) form[p].checked = true;
+      // An admin's switches are all forced on (and the API reports an admin as having every permission):
+      // a demoted admin starts from the least a person gets, instead of keeping manage and auto-approve
+      // unnoticed. The switches are visible, so more can be granted before saving.
+      else if (changed && u.role === 'admin') form[p].checked = p === 'request';
+    });
   };
-  form.role.addEventListener('change', syncPerms);
+  form.role.addEventListener('change', () => syncPerms(true));
   syncPerms();
   form.addEventListener('submit', (e) => {
     e.preventDefault();
