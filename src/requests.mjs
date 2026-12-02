@@ -415,11 +415,14 @@ async function importDownload(req, storage, keepSource) {
       else { await fs.mkdir(dest, { recursive: true }); await linkOrCopy(storage, path.join(dest, path.basename(storage))); }
       await removeSource(storage);
     }
+  }
+  await flattenSingleFolder(dest);
+  // after flattening: a release wrapped in one folder has its .par2/.sfv/.nfo inside that folder (#65)
+  if (!keepSource) {
     for (const f of await fs.readdir(dest)) {
       if (JUNK.test(f)) await fs.rm(path.join(dest, f), { force: true });
     }
   }
-  await flattenSingleFolder(dest);
   // Audiobookshelf metadata file, read on scan
   const meta = {
     title: cleanTitle(book.title), subtitle: book.subtitle || null, authors, narrators: book.narrators,
