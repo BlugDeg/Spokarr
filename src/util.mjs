@@ -21,7 +21,9 @@ const fmt = (args) => args.map((x) => (x instanceof Error ? (x.stack || x.messag
 function record(level, args) {
   const at = new Date().toISOString();
   const text = redact(fmt(args));
-  const lvl = level || (PROBLEM.test(text) ? 'error' : 'info');
+  // Only the message itself decides, not the titles, paths and names after it: importing
+  // "Failure Is Not an Option" is no problem. Errors passed along still count.
+  const lvl = level || (PROBLEM.test(fmt(args.filter((x, i) => i === 0 || x instanceof Error))) ? 'error' : 'info');
   logBuffer.push({ at, level: lvl, text });
   if (logBuffer.length > LOG_MAX) logBuffer.splice(0, logBuffer.length - LOG_MAX);
   (lvl === 'info' ? console.log : console.error)(at, text);
