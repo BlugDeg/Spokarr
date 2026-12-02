@@ -431,7 +431,11 @@ export async function discoverRows(sortOverride = '') {
   // each minute while one row keeps failing would get Spokarr throttled by Audible. The good rows keep
   // their 30 minutes.
   const failed = rows.filter((r) => r.error);
-  if (failed.length && (!rows.retryAt || rows.retryAt <= Date.now())) {
+  // a result that was only just built has tried every row once already: its first retry is a minute away
+  if (failed.length && !rows.retryAt) {
+    rows.retryWait = DISCOVER_ERROR_TTL;
+    rows.retryAt = Date.now() + rows.retryWait;
+  } else if (failed.length && rows.retryAt <= Date.now()) {
     rows.retryWait = Math.min((rows.retryWait || DISCOVER_ERROR_TTL / 2) * 2, 10 * 60e3);
     rows.retryAt = Date.now() + rows.retryWait;
     const defs = new Map(rowDefs(sortOverride).map(([id, , fn]) => [id, fn]));
