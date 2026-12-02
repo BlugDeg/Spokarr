@@ -3,11 +3,122 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.14.2] – 2026-12-02
+
+84 fixes from the community in one release – almost all reported and fixed by @mattmattox, each with
+its own test. Thanks also to @johnkattenhorn, @Copsypate and @wrngwrld.
 
 ### Changed
 - Chaptarr: a 10-character ASIN that is a valid ISBN-10 is looked up as `isbn:<asin>` first; the title
-  search stays as the fallback (#19).
+  search stays as the fallback (#19, #20 by @johnkattenhorn).
+- Linking an import to Audiobookshelf: the Author/Title fallback is now used for Chaptarr only, so a new
+  import can no longer be linked to another ABS item with the same author and title and overwrite its
+  metadata. The ABS library mount (`ABS_LIBRARY_MOUNT`) has to be right for the exact-path match (#98, #99).
+- Goodreads import replaces the "to-read" shelf instead of adding to it: books that left the shelf are
+  removed from the list. An empty export changes nothing (#167, #168).
+- A failed save (full disk, read-only data folder) is reported (HTTP 507) instead of being claimed as a
+  success and lost on restart. On first start with an unwritable data folder Spokarr now stops with
+  `save_failed` instead of running unsaved (#173, #174).
+
+### Fixed
+
+Download clients and indexers
+- SABnzbd: a job queued behind 200 others was marked failed ("not found in download client") (#41, #42).
+- A slow indexer in a search-again run no longer holds up download status and imports for minutes: the
+  search runs in the background (#84, #85).
+- qBittorrent: each download gets its own tag, so a retry can no longer pick up the request's old
+  torrent (#30, #33). Torrents are started even when qBittorrent is set to add them stopped (#215, #216).
+- Deluge: labels with spaces or accents are made valid for the Label plugin instead of silently not
+  being set (#217, #218).
+- Remote path mapping works for download clients on Windows (`D:\…`, UNC) and "/" as client path no
+  longer turns mapping off (#57, #58).
+- Prowlarr: torrents with an unknown seed count no longer count as "no seeders" (#118, #119).
+- Newznab: numeric character references (`&#039;`, `&#233;`) are decoded, so accented titles match
+  (#157, #158). Language tags like `[FRE / MP3]` and ISO 639-2 codes (`fre`, `deu`, `dut`) are
+  recognised (#21 by @Copsypate, #23).
+- Releases: usable releases come first before the list is cut to 40 (#153, #154). A manual request in
+  Turkish is accepted, as the form offers it (#80, #81).
+- Retry removes the failed torrent before sending the release again (#90, #91). Retry searches again
+  when the picked release is gone (#120, #121). "Search again" on a stalled download tries another
+  release instead of the same one (#147, #148).
+- A finished or failed download is no longer shown as "Stalled" (#161, #162), and there is no false
+  stalled alert after the host slept or Spokarr was stopped for hours (#169, #170).
+
+Import and Audiobookshelf
+- Folder names fit the 255-byte limit, so long Japanese, Chinese or Korean titles import (#49, #50).
+- Wrapper folders are flattened even with a stray file (`Thumbs.db`, `desktop.ini`, `.txt`) beside
+  them (#195, #196), and `.par2`/`.sfv`/`.nfo` files are removed after flattening (#65, #66).
+- Brackets that are part of the title stay in `metadata.json` ("The (Honest) Truth …") (#179, #180).
+- A restart while an import is finishing no longer fails the request or imports the book twice (#145,
+  #146). No empty job folder is left after a cross-filesystem copy (#159, #160).
+- A book that imported fine is no longer marked failed when Audiobookshelf is briefly unreachable
+  (#61, #62). A re-downloaded book forgets the old Audiobookshelf item and gets linked when ABS scans
+  late (#209, #210).
+- Ebook-only or missing Audiobookshelf items no longer count as an owned audiobook (#177, #178).
+  Follows and reading lists recognise owned books without an ASIN in Audiobookshelf (#63, #64).
+- With several book libraries in Audiobookshelf and none chosen, the library Spokarr imports into is
+  used (#203, #204).
+- Chaptarr: only an audio file counts as the finished audiobook, not an ebook (#141, #142).
+- Picking a release while the book is importing is refused instead of starting a download that is
+  never imported (#155, #156).
+
+Requests, follows and reading lists
+- Only a pending request can be declined (#143, #144). Asking again for a declined book is dated now
+  (#122, #123).
+- A request deleted during its search takes back the download it sent to the client (#207, #208).
+- A requested book that Audible no longer lists still opens from its request (#131, #132).
+- A pre-order follows Audible's current release date when it moves (#205, #206).
+- Another volume of a series is no longer downloaded, sent to Chaptarr or matched from a reading list
+  as the requested book ("Book 1" vs "Book 2") (#175, #176).
+- Follows: a new book is announced once (#137, #138); changing the Audible region or content language
+  no longer reports the whole backlist as new (#139, #140); following a long series reports its new
+  parts (#36, #37); books beyond 5 per check are requested on later checks (#45, #46); series that
+  differ only in punctuation ("Die drei ???" / "Die drei !!!") are two series (#38, #39).
+- Reading lists: a failed automatic request is tried again (#43, #44); a removed book stays removed
+  after the next sync (#193, #194); authors with "Jr." match (#114, #115); long Hardcover "Want to
+  Read" lists are read in full (#51, #52); a failed Hardcover sync shows its reason (#191, #192).
+- Disabled users no longer get books requested automatically in their name (#92, #93).
+- My lists: the "{n} new" count on a follow counts like the Discover row (#213, #214). The "New book"
+  message from a follow no longer says "Requested by" (#211, #212).
+
+Discover, series and pages
+- Discover rows and series lists no longer come up empty when Audible's first page has no title in the
+  content language (#55, #56). Every sort can be chosen on Discover (#108, #109); the series page's
+  "Popular" keeps the best-seller order (#110, #111); series sorted by part list box sets with their
+  first part and unnumbered books last (#73, #74).
+- Series pages label books with that series and its part (#187, #188).
+- Genre pages and a row's own page follow the content language and the row's settings right away
+  (#59, #60, #106, #107). An incomplete category tree no longer hides genres for 24 hours (#125, #126).
+- Expired cache entries are released (#129, #130).
+- Titles in Japanese, Chinese, Cyrillic or Greek match releases, Chaptarr books and list entries; ø, æ,
+  ł are folded (#78, #79).
+- A plain release date is that day in every time zone (#102, #103).
+- A late answer no longer replaces the page the person has moved on to (#116, #117). Book and Requests
+  pages keep refreshing after a failed look (#183, #184). The Requests page no longer adds another
+  polling loop on every filter click (#71, #72). The search box keeps the space typed before a pause
+  (#181, #182).
+
+Settings, users and running Spokarr
+- Spokarr shuts down cleanly on SIGTERM/SIGINT and saves its state, so `docker stop` no longer waits
+  10 s and kills it (#171, #172).
+- Docker: the container starts despite a refused chown and hands `logs/` to PUID:PGID (#151, #152).
+- `UPDATE_CHECK=false` also works on an existing installation (#149, #150), and saving the settings no
+  longer waits for GitHub (#100, #101).
+- Settings: genre names with a comma stay whole (#104, #105); a content language outside the menu is
+  kept (#163, #164); Test or Save on the Audiobookshelf tab keeps unsaved single sign-on entries (#189,
+  #190). Invite links use a newly saved Spokarr address (#165, #166).
+- Users: the list says who is disabled and editing does not enable them again (#112, #113); a demoted
+  admin starts from the request permission only (#185, #186); a user renamed in Audiobookshelf is
+  renamed on import instead of being added twice (#197, #198).
+- Switching language on the login page no longer launches SSO after sign-out or an error (#135, #136).
+- A cookie of another app on the same host that is not URI-encoded no longer breaks every request (#31,
+  #32). Request bodies are decoded once and limited in bytes, per route (#47, #48).
+- Discord embeds stay within Discord's limits for books with many narrators (#53, #54).
+- Log: the level is decided from the message, not from book titles in it (#199, #200); Windows paths
+  are no longer split across lines after a restart (#201, #202).
+
+Still open from this batch, with review notes in the pull requests: #40 (release scoring), #68, #70,
+#87, #95, #128, #134. #77 is already part of 0.14.1.
 
 ## [0.14.1] – 2026-12-01
 
