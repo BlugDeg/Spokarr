@@ -96,7 +96,7 @@ export async function pageList(kind, name, sort = '') {
   v.innerHTML = `<div class="page-head"><h1 class="page-title">${esc(t(titleKey, { name }))}</h1>${followable ? '<div class="follow-box" data-follow></div>' : ''}</div>`
     + `<div class="sortbar">${sortField(current, 'data-list-sort', keys)}</div>`
     + (items.length
-      ? `<p class="muted">${items.length} ${esc(t('search.results'))}</p><div class="grid">${items.map(card).join('')}</div>`
+      ? `<p class="muted">${items.length} ${esc(t('search.results'))}</p><div class="grid">${items.map((b) => card(b, isSeries ? name : '')).join('')}</div>`
       : empty(icon.search, t('search.none')));
   v.querySelector('[data-list-sort]').addEventListener('change', (e) => {
     location.hash = `${back}&sort=${encodeURIComponent(e.target.value)}`;
