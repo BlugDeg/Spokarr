@@ -127,7 +127,11 @@ export async function absItems() {
   return cached('abs:items', 60e3, async () => {
     const lib = await libraryId();
     const d = await fetchJson(`${cfg().url}/api/libraries/${lib}/items?limit=0&minified=1`, { headers: headers() });
-    return (d.results || []).map((i) => ({
+    // Only playable audiobooks count as owned: an item that is only an ebook (no audio files), or whose
+    // folder is gone (Audiobookshelf keeps it as "missing" until it is cleaned up), is not the audiobook.
+    // Fields an older Audiobookshelf does not send are not held against the item.
+    const playable = (i) => !i.isMissing && !i.isInvalid && (i.media?.numAudioFiles ?? i.media?.numTracks ?? 1) > 0;
+    return (d.results || []).filter(playable).map((i) => ({
       id: i.id, path: i.path,
       asin: i.media?.metadata?.asin || '',
       key: norm(cleanTitle(i.media?.metadata?.title || '')),
