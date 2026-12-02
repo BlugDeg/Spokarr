@@ -6,7 +6,7 @@ import { matchScore } from './chaptarr.mjs';
 import { notify } from './notify.mjs';
 import { autoRequest } from './requests.mjs';
 import { save, state } from './store.mjs';
-import { cleanTitle, log, norm, randomId, UserError } from './util.mjs';
+import { cleanTitle, log, norm, randomId, seriesKey, UserError } from './util.mjs';
 
 const HOUR = 3600e3;
 const FOLLOW_EVERY = 12 * HOUR;
@@ -37,7 +37,8 @@ export function followsOf(user) {
 export async function follow(user, { kind, name, auto = false } = {}) {
   name = String(name || '').trim().slice(0, 200);
   if (!KINDS.includes(kind) || !name) throw new UserError('follow_invalid');
-  let f = state.follows.find((x) => x.userId === user.id && x.kind === kind && norm(x.name) === norm(name));
+  const same = kind === 'series' ? seriesKey : norm;
+  let f = state.follows.find((x) => x.userId === user.id && x.kind === kind && same(x.name) === same(name));
   if (f) {
     f.auto = !!auto;
   } else {

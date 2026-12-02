@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, state } from './store.mjs';
-import { cached, fetchJson, log, logWarn, norm, realAuthors, stripHtml, UserError } from './util.mjs';
+import { cached, fetchJson, log, logWarn, norm, realAuthors, seriesKey, stripHtml, UserError } from './util.mjs';
 
 export const REGIONS = {
   us: { host: 'api.audible.com', abs: 'audible', lang: 'english' },
@@ -172,7 +172,7 @@ const carriesName = (book, kind, value) => {
 
 // A series is sorted after it has been narrowed down to its own parts - sorting it at the API would
 // drop parts, because the API sorts before we filter. Part number is the natural default.
-const partSeq = (book, key) => Number(String(((book.series || []).find((s) => norm(s.title) === key) || {}).seq || '').replace(',', '.')) || 0;
+const partSeq = (book, key) => Number(String(((book.series || []).find((s) => seriesKey(s.title) === key) || {}).seq || '').replace(',', '.')) || 0;
 const SERIES_SORT = {
   ...LOCAL_SORT,
   part: (key) => (a, b) => partSeq(a, key) - partSeq(b, key),
@@ -420,8 +420,8 @@ export async function listBy(kind, name, { limit = 100, sort = 'popular', newest
   const g = state.settings.general;
   return cached(`list:${g.region}:${contentLanguage()}:${kind}:${value}:${sort}:${limit}${newest ? ':newest' : ''}`, 10 * 60e3, async () => {
     if (kind === 'series') {
-      const key = norm(value);
-      const partOf = (b) => (b.series || []).find((s) => norm(s.title) === key);
+      const key = seriesKey(value);
+      const partOf = (b) => (b.series || []).find((s) => seriesKey(s.title) === key);
       const items = [];
       const seen = new Set();
       // Audible counts pages from zero, so this has to run 0..3 like `searchPaged()` - counting from
