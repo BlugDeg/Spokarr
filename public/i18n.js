@@ -196,6 +196,7 @@ const dict = {
     'err.invalid_asin': 'Invalid ASIN.', 'err.invalid_region': 'Unknown Audible store.', 'err.not_found': 'Not found.',
     'err.too_large': 'Too much data at once.', 'err.invalid_json': 'The request could not be read.', 'err.invalid_request': 'Invalid request.',
     'err.upstream': 'A connected service did not respond: {message}', 'err.generic': 'Error {code}',
+    'err.save_failed': 'Could not save {file} in the data folder ({error}). Is the disk full or the folder read-only?',
 
     'settings.pathMapping': 'Path mapping (only if needed)',
     'settings.pathMappingHint': 'If the download client sees the disk under another path than Spokarr (library: {dir}), enter both paths here. Example: client path /downloads = Spokarr path /media/downloads.',
@@ -456,6 +457,7 @@ const dict = {
     'err.invalid_asin': 'Ungültige ASIN.', 'err.invalid_region': 'Unbekannter Audible-Shop.', 'err.not_found': 'Nicht gefunden.',
     'err.too_large': 'Zu viele Daten auf einmal.', 'err.invalid_json': 'Die Anfrage konnte nicht gelesen werden.', 'err.invalid_request': 'Ungültige Anfrage.',
     'err.upstream': 'Ein verbundener Dienst antwortet nicht: {message}', 'err.generic': 'Fehler {code}',
+    'err.save_failed': '{file} konnte im Datenordner nicht gespeichert werden ({error}). Ist die Festplatte voll oder der Ordner schreibgeschützt?',
 
     'settings.pathMapping': 'Pfad-Zuordnung (nur falls nötig)',
     'settings.pathMappingHint': 'Sieht der Download-Client die Platte unter einem anderen Pfad als Spokarr (Bibliothek: {dir}), hier beide Pfade eintragen. Beispiel: Pfad im Client /downloads = Pfad in Spokarr /media/downloads.',

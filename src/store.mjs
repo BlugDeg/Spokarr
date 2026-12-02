@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { initLog, log, logWarn, randomId, trimUrl } from './util.mjs';
+import { initLog, log, logWarn, randomId, trimUrl, UserError } from './util.mjs';
 
 const env = process.env;
 export const DATA_DIR = env.DATA_DIR || '/data';
@@ -37,7 +37,7 @@ async function readJson(name, fallback, { disposable = false } = {}) {
 function writer(name, get) {
   let chain = Promise.resolve();
   return () => {
-    chain = chain.then(async () => {
+    const done = chain.then(async () => {
       const f = path.join(DATA_DIR, name);
       // flushed to disk before the rename, so a power cut cannot leave an empty file behind
       const fh = await fs.open(f + '.tmp', 'w', 0o600);
@@ -48,8 +48,14 @@ function writer(name, get) {
         await fh.close();
       }
       await fs.rename(f + '.tmp', f);
-    }).catch((e) => log(`Saving ${name} failed:`, e.message));
-    return chain;
+    });
+    // the next save of this file waits for this one, whatever its outcome
+    chain = done.catch((e) => log(`Saving ${name} failed:`, e.message));
+    // A caller that waits for the save learns that it failed (full disk, read-only or foreign-owned data
+    // folder) instead of reporting success for a change that is gone after the next restart
+    const result = done.catch((e) => { throw new UserError('save_failed', { file: name, error: e.code || e.message }, 507); });
+    result.catch(() => {}); // a save nobody waits for must not crash the process with an unhandled rejection
+    return result;
   };
 }
 
