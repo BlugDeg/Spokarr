@@ -25,6 +25,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A usenet download that unpacks to a single file is moved into the book folder instead of being renamed
   to it (`ENOTDIR`) (#24, #77 by @jcam2803).
 - `npm test` runs the new test suite.
+## [Unreleased]
+
+### Changed
+- Chaptarr: a 10-character ASIN that is a valid ISBN-10 is looked up as `isbn:<asin>` first; the title
+  search stays as the fallback (#19).
 
 ## [0.14.0] – 2026-11-29
 

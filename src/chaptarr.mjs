@@ -96,16 +96,29 @@ async function lookup(conf, term) {
   return (await api(conf, 'GET', `/book/lookup?term=${encodeURIComponent(term)}`)) || [];
 }
 
+/** True for a 10-character value with a valid ISBN-10 check digit (most print-linked ASINs are one). */
+export function isIsbn10(v) {
+  if (!/^\d{9}[\dX]$/i.test(v || '')) return false;
+  const sum = [...v.toUpperCase()].reduce((a, ch, i) => a + (ch === 'X' ? 10 : Number(ch)) * (10 - i), 0);
+  return sum % 11 === 0;
+}
+
 /** Finds the book in Chaptarr, adds it (monitored, audiobook) and starts the search. */
 export async function sendToChaptarr(book) {
   const conf = state.settings.chaptarr;
   if (!conf.rootFolder || !conf.qualityProfileId || !conf.metadataProfileId) throw new UserError('chaptarr_incomplete');
   const title = cleanTitle(book.title);
-  let cands = await lookup(conf, `${title} ${book.authors[0] || ''}`.trim());
-  let best = cands.map((c) => ({ c, s: matchScore(book, c) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)[0];
+  const pick = (list) => list.map((c) => ({ c, s: matchScore(book, c) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)[0];
+  // Chaptarr knows isbn:<isbn10/13>, not ASINs: a 10-character ASIN that is a valid ISBN-10 is tried first
+  let best = isIsbn10(book.asin) ? pick(await lookup(conf, `isbn:${book.asin.toUpperCase()}`)) : null;
+  let cands;
+  if (!best) {
+    cands = await lookup(conf, `${title} ${book.authors[0] || ''}`.trim());
+    best = pick(cands);
+  }
   if (!best) {
     cands = await lookup(conf, title);
-    best = cands.map((c) => ({ c, s: matchScore(book, c) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)[0];
+    best = pick(cands);
   }
   if (!best) throw new UserError('chaptarr_no_match', { title });
   const cand = best.c;
