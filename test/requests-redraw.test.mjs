@@ -109,3 +109,35 @@ test('the background refresh does not redraw unchanged data, and keeps the focus
     mock.timers.reset();
   }
 });
+
+test('a filter or sort click while an Approve runs applies at once and keeps that Approve disabled', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    lib.state.list = [req('r1', 'downloading', 10), req('r2', 'pending'), req('r3', 'pending')];
+    await pageRequests();
+    lib.view().querySelectorAll('[data-filter="all"]')[0].on.click();
+    await settle();
+    button('approve', 'r2').on.click();
+    await settle();
+    assert.equal(lib.state.posts.length, 1, 'the approve request is on its way');
+    let draws = lib.state.draws;
+    lib.view().querySelectorAll('[data-filter="pending"]')[0].on.click();
+    await settle();
+    assert.equal(lib.state.draws, draws + 1, 'the filter applies at once');
+    assert.equal(button('approve', 'r2').disabled, true, 'the running Approve stays disabled after the redraw');
+    assert.equal(button('approve', 'r3').disabled, false, 'the other Approve is not touched');
+    lib.view().querySelector('[data-order]').on.change({ target: { value: 'title' } });
+    await settle();
+    assert.equal(lib.state.draws, draws + 2, 'the sort applies at once');
+    assert.equal(button('approve', 'r2').disabled, true, 'and the running Approve is still disabled');
+    // Spokarr found nothing: the request stays pending and its Approve may be clicked again
+    draws = lib.state.draws;
+    lib.state.posts.pop().resolve({ status: 'pending' });
+    await settle();
+    assert.equal(lib.state.draws, draws + 1, 'once the approve is done the page is drawn again');
+    assert.equal(button('approve', 'r2').disabled, false, 'and the Approve is enabled again');
+  } finally {
+    stopRequests();
+    mock.timers.reset();
+  }
+});

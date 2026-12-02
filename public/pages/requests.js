@@ -10,7 +10,7 @@ let order = 'new';
 // the 5-second refresh redraws only when something shown changed and no click on the page is still at work:
 // each redraw dropped the keyboard focus and re-enabled a busy Approve, so a second click gave "already requested" (#275)
 let drawn = '';
-let running = 0;
+const running = []; // the buttons (as selectors) whose click is still at work
 export const stopRequests = () => clearTimeout(timer);
 
 // Order of the list; the filter above decides which requests are shown, this decides their order.
@@ -59,7 +59,7 @@ export async function pageRequests(quiet = false, poll = false) {
     <div class="chips">${keys.map((k) => `<button class="chip ${k === filter ? 'on' : ''}" data-filter="${k}">${esc(t('req.filter.' + k))}<span>${count(k)}</span></button>`).join('')}</div>
     ${shown.length ? `<div class="sortbar"><label class="field"><span>${esc(t('discover.sort'))}</span><select data-order>${['new', 'old', 'title', 'status'].map((k) => `<option value="${k}" ${k === order ? 'selected' : ''}>${esc(t('req.order.' + k))}</option>`).join('')}</select></label></div>` : ''}
     ${shown.length ? `<div class="req-list">${shown.map((r) => item(r, manager)).join('')}</div>` : empty(icon.book, t('req.empty'))}`;
-  if (!poll || (!running && html !== drawn)) draw(v, html);
+  if (!poll || (!running.length && html !== drawn)) draw(v, html);
   if (list.some((r) => ['downloading', 'processing'].includes(r.status))) {
     clearTimeout(timer); // a render that started while this one waited for the list
     timer = setTimeout(() => location.hash === '#/requests' && pageRequests(true, true), 5000);
@@ -67,10 +67,10 @@ export async function pageRequests(quiet = false, poll = false) {
 }
 
 // a click that waits for Spokarr: no redraw until it is done, then the last one to finish draws the page again
-async function act(fn) {
-  running++;
-  try { await fn(); } finally { running--; }
-  if (!running) pageRequests(true);
+async function act(sel, fn) {
+  running.push(sel);
+  try { await fn(); } finally { running.splice(running.indexOf(sel), 1); }
+  if (!running.length) pageRequests(true);
 }
 
 const FOCUS_KEYS = ['filter', 'order', 'approve', 'decline', 'del'];
@@ -83,24 +83,27 @@ function draw(v, html) {
   drawn = html;
   v.innerHTML = html;
   if (again) v.querySelector(again)?.focus();
+  // a filter or sort click redraws at once: a button whose click is still at work stays disabled, or a second
+  // click on Approve gave "already requested" (#275)
+  running.forEach((sel) => v.querySelectorAll(sel).forEach((b) => { b.disabled = true; }));
 
   v.querySelector('[data-order]')?.addEventListener('change', (e) => { order = e.target.value; pageRequests(true); });
   v.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.filter; pageRequests(true); }));
   v.querySelector('#manualBtn')?.addEventListener('click', () => openManualRequest());
   v.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (!(await confirmDialog(t('req.removeConfirm')))) return;
-    await act(async () => {
+    await act(`[data-del="${b.dataset.del}"]`, async () => {
       try { await del('/api/requests/' + b.dataset.del); } catch (e) { toast(errText(e), 'err'); }
     });
   }));
-  v.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => busy(b, () => act(async () => {
+  v.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => busy(b, () => act(`[data-approve="${b.dataset.approve}"]`, async () => {
     try {
       const r = await post(`/api/requests/${b.dataset.approve}/approve`);
       const ok = r.status === 'downloading' && !r.stalled;
       toast(ok ? t('toast.approved') : (msgText(r.message) || t('toast.noMatch')), ok ? 'ok' : 'err');
     } catch (e) { toast(errText(e), 'err'); }
   }))));
-  v.querySelectorAll('[data-decline]').forEach((b) => b.addEventListener('click', () => busy(b, () => act(async () => {
+  v.querySelectorAll('[data-decline]').forEach((b) => b.addEventListener('click', () => busy(b, () => act(`[data-decline="${b.dataset.decline}"]`, async () => {
     try { await post(`/api/requests/${b.dataset.decline}/decline`); toast(t('toast.declined')); } catch (e) { toast(errText(e), 'err'); }
   }))));
 }
