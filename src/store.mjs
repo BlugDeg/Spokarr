@@ -180,7 +180,7 @@ export const save = {
 
 export async function loadState() {
   await fs.mkdir(DATA_DIR, { recursive: true });
-  await initLog(DATA_DIR).catch((e) => log('Log file not available:', e.message));
+  await initLog(DATA_DIR).catch((e) => logWarn('Log file not available:', e.message));
   const seed = settingsFromEnv();
   const stored = await readJson('settings.json', null);
   state.settings = stored
