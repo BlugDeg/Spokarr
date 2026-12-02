@@ -462,7 +462,11 @@ route('POST', '/api/users/import', ADMIN, async () => {
   if (!absEnabled()) throw new UserError('abs_not_configured');
   let added = 0;
   for (const a of await absUsers()) {
-    if (!a.isActive || state.users.some((u) => u.absUserId === a.id)) continue;
+    // Known accounts take over a new name from Audiobookshelf: their session can last for months
+    // without a sign-in, and a new ABS account with the old name would show up twice (#197)
+    const known = state.users.find((u) => u.absUserId === a.id);
+    if (known) Object.assign(known, { username: a.username, absType: a.type });
+    if (!a.isActive || known) continue;
     const admin = a.type === 'root' || a.type === 'admin';
     state.users.push({
       id: randomId(5), absUserId: a.id, username: a.username, absType: a.type, role: admin ? 'admin' : 'user',
