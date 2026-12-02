@@ -39,6 +39,10 @@ function writer(name, get) {
   return () => {
     const done = chain.then(async () => {
       const f = path.join(DATA_DIR, name);
+      // A .tmp left by an interrupted save (full disk, kill) may belong to the user Spokarr ran as before a
+      // PUID/PGID change: opening it then failed with EACCES on every save, and nobody could sign in (#266).
+      // Removing it only needs write access to the folder.
+      await fs.rm(f + '.tmp', { force: true });
       // flushed to disk before the rename, so a power cut cannot leave an empty file behind
       const fh = await fs.open(f + '.tmp', 'w', 0o600);
       try {
