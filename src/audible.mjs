@@ -105,10 +105,13 @@ export function mapProduct(p) {
 export async function searchAudible(params, { languageOnly = false } = {}) {
   const lang = contentLanguage();
   const d = await audible(params);
-  return (d.products || [])
+  const out = (d.products || [])
     .filter((p) => !p.content_delivery_type || BOOK_TYPES.has(p.content_delivery_type))
     .filter((p) => !languageOnly || p.language === lang)
     .map(mapProduct);
+  // what Audible returned before the filters: whether a further page can follow (#55)
+  out.pageSize = (d.products || []).length;
+  return out;
 }
 const CATEGORY_TTL = 24 * 3600e3;
 const catUrl = (path = '') => new URL(`https://${region().host}/1.0/catalog/categories${path}`);
@@ -349,8 +352,9 @@ async function searchPaged(params, limit, { languageOnly = false } = {}) {
   // an explicit page, which returns a different ranking).
   for (let page = 0; page < 4 && out.length < limit; page++) {
     const got = await searchAudible({ ...params, num_results: 50, ...(page ? { page } : {}) }, { languageOnly });
-    if (!got.length) break;
     for (const b of got) if (b.asin && !seen.has(b.asin)) { seen.add(b.asin); out.push(b); }
+    // a page with no title in the content language is not the end: only a short page is
+    if (got.pageSize < 50) break;
   }
   return out.slice(0, limit);
 }
@@ -429,12 +433,12 @@ export async function listBy(kind, name, { limit = 100, sort = 'popular', newest
       for (let page = 0; page < 4 && items.length < limit; page++) {
         const query = { products_sort_by: newest ? '-ReleaseDate' : 'BestSellers', keywords: value, num_results: 50, ...(page ? { page } : {}) };
         const got = await searchAudible(query, { languageOnly: true });
-        if (!got.length) break;
         for (const b of got) {
           if (!b.asin || seen.has(b.asin) || !partOf(b)) continue;
           seen.add(b.asin);
           items.push(b);
         }
+        if (got.pageSize < 50) break; // the last page, not merely one without a title in the language
       }
       const order = newest ? SERIES_SORT.new : sort === 'part' || !SERIES_SORT[sort] ? SERIES_SORT.part(key) : SERIES_SORT[sort];
       return items.sort(order).slice(0, limit);
