@@ -196,7 +196,9 @@ async function searchAndStart(req, guid) {
 // They get an id in the shape of an ASIN, starting with "M" – real ASINs start with a digit (ISBN) or
 // "B" – so book page, approval, release list and notifications work the same way.
 export const isManualId = (id) => /^M[A-Z0-9]{9}$/.test(String(id || ''));
-const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese', 'dutch'];
+// the same list as the form in public/pages/manual.js: Turkish was offered there but fell back to the
+// content language here, so its releases were all "wrong language" (#80)
+const LANGS = ['english', 'german', 'french', 'italian', 'spanish', 'japanese', 'dutch', 'turkish'];
 
 /** The book behind an id: from Audible, or the stored manual entry. */
 export async function bookFor(asin) {
