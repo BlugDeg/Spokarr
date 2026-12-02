@@ -1,7 +1,7 @@
 // "Set and forget": followed authors and series, and reading lists (Hardcover, Goodreads export).
 // Both run as small background jobs on the JSON storage; new books are shown on Discover and, when the
 // person wants it, requested automatically through their normal approval.
-import { listBy, searchAudible } from './audible.mjs';
+import { contentLanguage, listBy, searchAudible } from './audible.mjs';
 import { matchScore } from './chaptarr.mjs';
 import { notify as sendNotification } from './notify.mjs';
 import { autoRequest } from './requests.mjs';
@@ -24,6 +24,8 @@ const slim = (b) => ({
   series: b.series || [], cover: b.cover || '', coverSmall: b.coverSmall || '', release: b.release || '',
   language: b.language || '', minutes: b.minutes || 0, abridged: !!b.abridged,
 });
+// What the follow's ASINs belong to (#139)
+const scope = () => `${state.settings.general.region}|${contentLanguage()}`;
 const userOf = (id) => state.users.find((u) => u.id === id);
 // "New book" goes to the shared notification target: once per book, not again for every follow that
 // finds it (the same person's series follow, someone else's author follow), and not when the book is
@@ -55,6 +57,7 @@ export async function follow(user, { kind, name, auto = false } = {}) {
     const now = await books(kind, name);
     f = { id: randomId(4), userId: user.id, kind, name, auto: !!auto, createdAt: new Date().toISOString(), checkedAt: new Date().toISOString(), seen: now.map((b) => b.asin), found: [] };
     state.follows.push(f);
+    f.scope = scope();
   }
   await save.follows();
   const { seen, ...out } = f;
@@ -69,6 +72,15 @@ export async function unfollow(user, id) {
 }
 
 async function checkFollow(f) {
+  // ASINs differ per Audible marketplace and language edition. After the region or the content language
+  // was changed, the books listed now are taken as known instead of all coming back as "new" (#139)
+  if (f.scope && f.scope !== scope()) {
+    f.seen = [...new Set([...(f.seen || []), ...(await books(f.kind, f.name)).map((b) => b.asin).filter(Boolean)])];
+    f.scope = scope();
+    f.checkedAt = new Date().toISOString();
+    return;
+  }
+  f.scope = scope();
   const user = userOf(f.userId);
   // disabled: left unchecked, so the books are still "new" if the person is enabled again
   if (!user || user.disabled) return;
