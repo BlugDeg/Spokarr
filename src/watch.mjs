@@ -256,8 +256,9 @@ export async function findAudiobook(title, author) {
   const pick = (items) => items
     .map((b) => ({ b, s: matchScore(target, { title: b.title, author: { authorName: (b.authors || []).join(' ') } }) }))
     .filter((x) => x.s > 0).sort((a, b) => b.s - a.s)[0]?.b || null;
+  // searched without a name suffix too: Audible lists "Kurt Vonnegut", not "Kurt Vonnegut Jr." (#114)
   for (const languageOnly of [true, false]) {
-    const items = await searchAudible({ title: short, author, num_results: 25, products_sort_by: 'Relevance' }, { languageOnly });
+    const items = await searchAudible({ title: short, author: author && author.replace(/,?\s+(jr|sr|ii|iii|iv|ph\.?d)\.?$/i, ''), num_results: 25, products_sort_by: 'Relevance' }, { languageOnly });
     const hit = pick(items);
     if (hit) return hit;
   }
