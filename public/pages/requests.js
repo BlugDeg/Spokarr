@@ -7,6 +7,10 @@ import { can, session } from '../session.js';
 let timer = null;
 let filter = 'all';
 let order = 'new';
+// the 5-second refresh redraws only when something shown changed and no click on the page is still at work:
+// each redraw dropped the keyboard focus and re-enabled a busy Approve, so a second click gave "already requested" (#275)
+let drawn = '';
+let running = 0;
 export const stopRequests = () => clearTimeout(timer);
 
 // Order of the list; the filter above decides which requests are shown, this decides their order.
@@ -28,7 +32,7 @@ const FILTERS = {
   mine: (r) => r.requestedBy?.id === session.user.id,
 };
 
-export async function pageRequests(quiet = false) {
+export async function pageRequests(quiet = false, poll = false) {
   // every filter/sort click and every approve/decline/delete renders the page again: stop the running
   // poll first, or each click added another 5-second polling chain (#71)
   clearTimeout(timer);
@@ -43,43 +47,62 @@ export async function pageRequests(quiet = false) {
     // a background refresh that fails (Spokarr restarting, a network blip) keeps the page and tries again;
     // before, the first failure ended the updates for good. Signed out (401): the login page takes over.
     if (!quiet) throw e;
-    if (e?.status !== 401 && location.hash === '#/requests') timer = setTimeout(() => location.hash === '#/requests' && pageRequests(true), 5000);
+    if (e?.status !== 401 && location.hash === '#/requests') timer = setTimeout(() => location.hash === '#/requests' && pageRequests(true, true), 5000);
     return;
   }
   if (location.hash !== '#/requests') return;
   const keys = manager ? Object.keys(FILTERS) : ['all', 'pending', 'active', 'available', 'problems'];
   const count = (k) => list.filter(FILTERS[k]).length;
   const shown = list.filter(FILTERS[filter]).sort(ORDERS[order] || ORDERS.new);
-  v.innerHTML = `
+  const html = `
     <div class="page-head"><h1 class="page-title">${esc(t('req.title'))}</h1>${can('request') ? `<button class="btn btn-ghost" id="manualBtn">${icon.plus}${esc(t('manual.open'))}</button>` : ''}</div>
     <div class="chips">${keys.map((k) => `<button class="chip ${k === filter ? 'on' : ''}" data-filter="${k}">${esc(t('req.filter.' + k))}<span>${count(k)}</span></button>`).join('')}</div>
     ${shown.length ? `<div class="sortbar"><label class="field"><span>${esc(t('discover.sort'))}</span><select data-order>${['new', 'old', 'title', 'status'].map((k) => `<option value="${k}" ${k === order ? 'selected' : ''}>${esc(t('req.order.' + k))}</option>`).join('')}</select></label></div>` : ''}
     ${shown.length ? `<div class="req-list">${shown.map((r) => item(r, manager)).join('')}</div>` : empty(icon.book, t('req.empty'))}`;
+  if (!poll || (!running && html !== drawn)) draw(v, html);
+  if (list.some((r) => ['downloading', 'processing'].includes(r.status))) {
+    clearTimeout(timer); // a render that started while this one waited for the list
+    timer = setTimeout(() => location.hash === '#/requests' && pageRequests(true, true), 5000);
+  }
+}
+
+// a click that waits for Spokarr: no redraw until it is done, then the last one to finish draws the page again
+async function act(fn) {
+  running++;
+  try { await fn(); } finally { running--; }
+  if (!running) pageRequests(true);
+}
+
+const FOCUS_KEYS = ['filter', 'order', 'approve', 'decline', 'del'];
+
+function draw(v, html) {
+  // the control that had the keyboard focus gets it back after the redraw (#275)
+  const f = v.querySelector(':focus');
+  const k = f && FOCUS_KEYS.find((x) => x in (f.dataset || {}));
+  const again = f?.id ? '#' + f.id : k ? `[data-${k}="${f.dataset[k]}"]` : null;
+  drawn = html;
+  v.innerHTML = html;
+  if (again) v.querySelector(again)?.focus();
 
   v.querySelector('[data-order]')?.addEventListener('change', (e) => { order = e.target.value; pageRequests(true); });
   v.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.filter; pageRequests(true); }));
   v.querySelector('#manualBtn')?.addEventListener('click', () => openManualRequest());
   v.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (!(await confirmDialog(t('req.removeConfirm')))) return;
-    try { await del('/api/requests/' + b.dataset.del); } catch (e) { toast(errText(e), 'err'); }
-    pageRequests(true);
+    await act(async () => {
+      try { await del('/api/requests/' + b.dataset.del); } catch (e) { toast(errText(e), 'err'); }
+    });
   }));
-  v.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+  v.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => busy(b, () => act(async () => {
     try {
       const r = await post(`/api/requests/${b.dataset.approve}/approve`);
       const ok = r.status === 'downloading' && !r.stalled;
       toast(ok ? t('toast.approved') : (msgText(r.message) || t('toast.noMatch')), ok ? 'ok' : 'err');
     } catch (e) { toast(errText(e), 'err'); }
-    pageRequests(true);
-  })));
-  v.querySelectorAll('[data-decline]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+  }))));
+  v.querySelectorAll('[data-decline]').forEach((b) => b.addEventListener('click', () => busy(b, () => act(async () => {
     try { await post(`/api/requests/${b.dataset.decline}/decline`); toast(t('toast.declined')); } catch (e) { toast(errText(e), 'err'); }
-    pageRequests(true);
-  })));
-  if (list.some((r) => ['downloading', 'processing'].includes(r.status))) {
-    clearTimeout(timer); // a render that started while this one waited for the list
-    timer = setTimeout(() => location.hash === '#/requests' && pageRequests(true), 5000);
-  }
+  }))));
 }
 
 function item(r, manager) {
