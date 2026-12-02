@@ -511,7 +511,7 @@ async function linkInAbs(req, tries = 24) {
       // narrator and runtime with the current edition, so its own metadata.json stays authoritative.
       if (!req.book?.manual) await absMatch(item.id, req.asin, region().abs).catch(() => false);
       const chapters = await absImproveChapters(item.id, req.book?.manual ? null : req.asin, state.settings.general.region).catch((e) => `error ${e.message}`);
-      if (chapters !== 'kept') log('Chapters', req.book.title, '→', chapters);
+      if (chapters !== 'kept') (String(chapters).startsWith('error') ? logWarn : log)('Chapters', req.book.title, '→', chapters);
       const u = state.users.find((x) => x.id === req.requestedBy);
       if (u && state.settings.general.tagRequester) {
         await absAddTags(item.id, [`Requested by ${u.username}`]).catch((e) => log('Tagging failed:', e.message));
