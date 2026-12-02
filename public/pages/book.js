@@ -41,7 +41,12 @@ async function refresh(asin) {
     }
     window.scrollTo(0, y);
     if (isActive(b)) timer = setTimeout(() => refresh(asin), 5000);
-  } catch { /* keep the page */ }
+  } catch (e) {
+    // keep the page, and look again: a failed look (Spokarr restarting, a network blip) stopped the
+    // progress updates for good, although the server was back a moment later. Signed out (401): the
+    // login page takes over, nothing to look at.
+    if (e?.status !== 401 && location.hash === '#/book/' + asin) timer = setTimeout(() => refresh(asin), 5000);
+  }
 }
 
 function actionButtons(b) {
