@@ -55,8 +55,10 @@ export async function nzbgetStatus(ref) {
   const g = (groups || []).find((x) => x.NZBID === id);
   if (g) {
     // paused files (the par2 repair volumes NZBGet only loads when needed) are left out, as in NZBGet's
-    // own web UI: otherwise progress stops at 80-90 % and the ETA counts data never downloaded (#69)
-    const paused = Number(g.PausedSizeMB) || 0;
+    // own web UI: otherwise progress stops at 80-90 % and the ETA counts data never downloaded (#69).
+    // Not for a group the person paused: then every file is paused, and leaving them out would show
+    // 100 % and, after resuming, a download that never seems to make progress
+    const paused = g.Status === 'PAUSED' ? 0 : Number(g.PausedSizeMB) || 0;
     const total = Math.max(0, (Number(g.FileSizeMB) || 0) - paused);
     const left = Math.max(0, (Number(g.RemainingSizeMB) || 0) - paused);
     const progress = total ? Math.round(((total - left) / total) * 1000) / 10 : 0;

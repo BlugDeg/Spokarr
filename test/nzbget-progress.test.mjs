@@ -33,3 +33,10 @@ test('progress and ETA count only the files that are downloaded', async () => {
   assert.equal(st.progress, 50); // 400 of 800 MB
   assert.equal(st.eta, '0:06:40'); // 400 MB at 1 MB/s
 });
+
+test('a group paused by hand keeps its real progress', async () => {
+  group = { NZBID: 7, Status: 'PAUSED', FileSizeMB: 1000, RemainingSizeMB: 600, PausedSizeMB: 600 };
+  const st = await nzbgetStatus('7');
+  assert.equal(st.progress, 40); // 400 of 1000 MB, not 100 %
+  assert.equal(st.paused, true);
+});
