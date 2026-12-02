@@ -3,6 +3,46 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.3] – 2026-12-02
+
+Twelve more fixes by @mattmattox, seven of them reworked after review (see the pull requests for the
+reasoning). Thanks also to @wrngwrld for #22.
+
+### Fixed
+
+Release scoring
+- Full-cast editions no longer lose to single-narrator readings; narrators are also matched by surname
+  ("read by Jim Dale"), radio plays and full casts ("voller Besetzung") count for a book that is one. A
+  release posted before this edition came out ranks lower (10 points), but stays usable – Audible's date is
+  the listing date and older recordings are re-listed often (#22 by @wrngwrld, #40).
+- "Gekürzte Lesung" counts as abridged, "Ungekürzte Lesung" as unabridged (#219, #220).
+- Author initials like "JP Delaney" or "TR Ragan" are no longer read as a language code (#221, #222).
+- Titles with an apostrophe match release names without it ("Handmaids Tale") (#223, #224).
+- `[ESP]` is Spanish; Polish, Russian, Portuguese and Swedish releases no longer pass as English (#227, #228).
+
+Download clients
+- qBittorrent: every torrent gets its own folder (`contentLayout=Subfolder`, `root_folder` for versions
+  before 4.3.2), so with "Don't create subfolder" the whole download folder is no longer imported as the
+  book. A finished torrent without its own folder is reported instead of imported (#86, #87).
+- NZBGet: paused par2 repair volumes are left out of progress and ETA, so a download no longer stops at
+  80–90 %. A group paused by hand keeps its real progress (#69, #70).
+
+Requests and Discover
+- Pre-orders are searched on their release date even with "search again" off. A search that failed after
+  the release is retried like any other, not every five minutes (#94, #95).
+- "Request again" no longer takes over another person's approved pre-order that is waiting for its
+  release date. A "not found" request that is only searched again now and then can still be requested
+  again, as the book page offers (#133, #134).
+- A book not found in Audiobookshelf after import no longer forces a full library scan every ten
+  minutes for a day: one scan on the first retry, after that only the item list is read (#67, #68).
+- A short Audible failure no longer leaves Discover empty for 30 minutes: a failed row is loaded again
+  after one minute, then with a growing pause up to ten minutes. Only that row is asked again, the good
+  rows keep their cache (#127, #128).
+
+Tests
+- Test servers take a port the system picks, so two test files no longer collide on a busy machine
+  (#225, #226).
+
 ## [0.14.2] – 2026-12-02
 
 84 fixes from the community in one release – almost all reported and fixed by @mattmattox, each with
@@ -117,8 +157,7 @@ Settings, users and running Spokarr
 - Log: the level is decided from the message, not from book titles in it (#199, #200); Windows paths
   are no longer split across lines after a restart (#201, #202).
 
-Still open from this batch, with review notes in the pull requests: #40 (release scoring), #68, #70,
-#87, #95, #128, #134. #77 is already part of 0.14.1.
+#77 is already part of 0.14.1; #40, #68, #70, #87, #95, #128 and #134 followed in 0.14.3.
 
 ## [0.14.1] – 2026-12-01
 
