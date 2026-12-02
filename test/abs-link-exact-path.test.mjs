@@ -37,14 +37,14 @@ Object.assign(state.settings.abs, { url: 'http://abs.test', apiKey: 'k', library
 state.users.push({ id: 'u1', username: 'bob', role: 'user', permissions: {} });
 const book = { asin: 'B00B7NPRY8', title: 'Dune', authors: ['Frank Herbert'], narrators: [], series: [], genres: [], cover: '', language: 'english' };
 state.requests.push({ id: 'r1', asin: book.asin, requestedBy: 'u1', status: 'downloading', download: { client: 'sab', ref: 'n1' }, book });
-const { poll } = await import('../src/requests.mjs');
+const { poll, linking } = await import('../src/requests.mjs');
 
 async function runPoll() {
-  // linkInAbs waits 5 s between looks: let the clock run instead
+  // linkInAbs waits 5 s between looks: let the clock run instead; linking runs after the poll (#287)
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     let done = false;
-    const run = poll().finally(() => { done = true; });
+    const run = poll().then(linking).finally(() => { done = true; });
     while (!done) {
       await new Promise((r) => setImmediate(r));
       mock.timers.tick(5000);
