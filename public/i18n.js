@@ -195,6 +195,7 @@ const dict = {
     'err.owner_protected': 'The owner cannot be changed or removed.', 'err.self_protected': 'You cannot remove your own admin role.',
     'err.invalid_asin': 'Invalid ASIN.', 'err.invalid_region': 'Unknown Audible store.', 'err.not_found': 'Not found.',
     'err.upstream': 'A connected service did not respond: {message}', 'err.generic': 'Error {code}',
+    'err.save_failed': 'Could not save {file} in the data folder ({error}). Is the disk full or the folder read-only?',
 
     'settings.pathMapping': 'Path mapping (only if needed)',
     'settings.pathMappingHint': 'If the download client sees the disk under another path than Spokarr (library: {dir}), enter both paths here. Example: client path /downloads = Spokarr path /media/downloads.',
@@ -453,6 +454,7 @@ const dict = {
     'err.owner_protected': 'Der Besitzer kann nicht geändert oder entfernt werden.', 'err.self_protected': 'Die eigene Admin-Rolle lässt sich nicht entfernen.',
     'err.invalid_asin': 'Ungültige ASIN.', 'err.invalid_region': 'Unbekannter Audible-Shop.', 'err.not_found': 'Nicht gefunden.',
     'err.upstream': 'Ein verbundener Dienst antwortet nicht: {message}', 'err.generic': 'Fehler {code}',
+    'err.save_failed': '{file} konnte im Datenordner nicht gespeichert werden ({error}). Ist die Festplatte voll oder der Ordner schreibgeschützt?',
 
     'settings.pathMapping': 'Pfad-Zuordnung (nur falls nötig)',
     'settings.pathMappingHint': 'Sieht der Download-Client die Platte unter einem anderen Pfad als Spokarr (Bibliothek: {dir}), hier beide Pfade eintragen. Beispiel: Pfad im Client /downloads = Pfad in Spokarr /media/downloads.',
