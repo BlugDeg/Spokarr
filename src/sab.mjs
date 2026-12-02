@@ -31,7 +31,10 @@ export async function sendToSab(book, rel) {
 
 /** State of one job: downloading (with progress), done (with path), failed, or missing. */
 export async function sabStatus(nzo) {
-  const q = await sab({ mode: 'queue', limit: 200 });
+  // Only this job: a page of the queue ("limit: 200") missed jobs queued behind 200 others, which then
+  // counted as missing and failed while SABnzbd kept downloading them (#41). A version that ignores
+  // nzo_ids answers with the whole queue (no limit), and the job is still found by its id.
+  const q = await sab({ mode: 'queue', nzo_ids: nzo });
   const s = (q.queue?.slots || []).find((x) => x.nzo_id === nzo);
   if (s) return { state: 'downloading', progress: Number(s.percentage) || 0, eta: s.timeleft || '', paused: s.status === 'Paused', queued: s.status === 'Queued' };
   const h = await sab({ mode: 'history', nzo_ids: nzo });
