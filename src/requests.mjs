@@ -520,6 +520,8 @@ export function recoverInterrupted() {
   return changed;
 }
 
+// when poll() last looked at each running download (in memory: a restart counts as a gap)
+const lastLook = new Map();
 let recovered = false;
 let polling = false;
 export async function poll() {
@@ -543,6 +545,11 @@ export async function poll() {
       try { st = await clientStatus(req.download); } catch (e) { log('Download status failed:', req.book.title, e.message); continue; }
       if (st.state === 'downloading') {
         const now = Date.now();
+        // Spokarr was stopped or the host slept: time without a look is not time without progress, so the
+        // stall clock starts again instead of raising a false "stalled" alert on the first poll back
+        const seen = lastLook.get(req.id);
+        lastLook.set(req.id, now);
+        if (seen === undefined || now - seen > 10 * 60e3) req.progressAt = now;
         req.progress = st.progress || 0;
         req.eta = st.eta || '';
         req.misses = 0;
