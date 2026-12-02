@@ -123,12 +123,15 @@ const STOPWORDS = new Set(['the', 'a', 'an', 'and', 'of', 'to', 'in', 'on', 'der
 
 const plain = (s) => LATIN_FOLD(String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')).toLowerCase().replace(WORD_SEP, ' ').trim();
 
+// "Handmaid's" and "Handmaids" are the same word: release names mostly drop the apostrophe
+const noApos = (t) => String(t || '').replace(/(\w)['’`ʼ](\w)/g, '$1$2');
+
 export function scoreRelease(book, rel) {
-  const n = norm(rel.title);
+  const n = norm(noApos(rel.title));
   const words = new Set(n.split(' '));
-  const titleWords = norm(cleanTitle(book.title)).split(' ').filter((w) => w.length > 1);
+  const titleWords = norm(noApos(cleanTitle(book.title))).split(' ').filter((w) => w.length > 1);
   // "Kürk" is "kuerk" after the German transliteration, but most release names write "Kurk"
-  const plainWords = plain(cleanTitle(book.title)).split(' ').filter((w) => w.length > 1);
+  const plainWords = plain(noApos(cleanTitle(book.title))).split(' ').filter((w) => w.length > 1);
   const alt = plainWords.length === titleWords.length ? plainWords : titleWords;
   const hit = titleWords.filter((w, i) => words.has(w) || words.has(alt[i])).length / Math.max(1, titleWords.length);
   const minus = [];
