@@ -88,7 +88,7 @@ async function searchProwlarr(q) {
     .catch((e) => { throw new UserError(e.status === 401 ? 'prowlarr_bad_key' : 'prowlarr_unreachable', { url: conf.url }); });
   return (Array.isArray(list) ? list : []).map((r) => ({
     title: r.title || '',
-    guid: r.guid || r.downloadUrl || r.magnetUrl,
+    guid: prowlarrGuid(r),
     link: r.downloadUrl || r.magnetUrl || '',
     size: Number(r.size) || 0,
     cats: (r.categories || []).map((c) => c.id),
@@ -99,6 +99,18 @@ async function searchProwlarr(q) {
     // an indexer that does not report seeds sends null: unknown is not "no seeders" (#118)
     seeders: r.protocol === 'torrent' && r.seeders != null && r.seeders !== '' ? Number(r.seeders) || 0 : null,
   })).filter((r) => r.link);
+}
+
+/**
+ * The key a release is found again by (a hand-picked release is looked up in a new search). An item
+ * without <guid> gets a new random UUID from Prowlarr on every search, and its download links change too
+ * (the encrypted link= part), so such a pick could never be found again (#249). Then the indexer, the
+ * infohash (when the indexer sends one), the title and the size stand in.
+ */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function prowlarrGuid(r) {
+  if (r.guid && !UUID.test(r.guid)) return r.guid;
+  return `prowlarr:${r.indexerId}:${r.infoHash || ''}:${r.title || ''}:${Number(r.size) || 0}`;
 }
 
 // Words that mark the language of a release name, including the ISO 639-2 codes trackers put in tags
