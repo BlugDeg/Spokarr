@@ -538,16 +538,24 @@ async function importDownload(req, storage, keepSource) {
   log('Imported', dest);
 }
 
+/**
+ * Whether a link that began at `dir` still belongs to the request. Linking runs beside poll() and the
+ * API (#287): a request deleted meanwhile is left alone, and one downloaded again ("Title (2)") is linked
+ * by the run for its new import – this one would find the old item and keep the new one unlinked.
+ */
+const linkCurrent = (req, dir) => req.status === 'available' && req.path === dir && state.requests.includes(req);
+
 async function linkInAbs(req, tries = 24, { scan = true } = {}) {
   if (!absEnabled()) return true;
+  const dir = req.path;
   if (scan) await absScan();
-  const absPath = path.join(state.settings.abs.libraryMount || LIBRARY_DIR, path.relative(LIBRARY_DIR, req.path));
+  const absPath = path.join(state.settings.abs.libraryMount || LIBRARY_DIR, path.relative(LIBRARY_DIR, dir));
   for (let i = 0; i < tries; i++) {
     await new Promise((r) => setTimeout(r, 5000));
-    // it runs beside poll() now: a book downloaded again meanwhile is linked after its new import (#287)
-    if (req.status !== 'available') return false;
+    if (!linkCurrent(req, dir)) return false;
     uncache('abs:items');
     const items = await absItems();
+    if (!linkCurrent(req, dir)) return false;
     // Chaptarr's folder names can differ in detail from what Spokarr expects: fall back to the last two
     // parts of the path (Author/Title). Only for Chaptarr: Spokarr knows the exact folder of its own
     // imports, and before ABS has scanned it, another folder with the same Author/Title (an older
@@ -559,8 +567,10 @@ async function linkInAbs(req, tries = 24, { scan = true } = {}) {
       // A manual book is exactly the edition that is no longer on Audible: matching it would overwrite
       // narrator and runtime with the current edition, so its own metadata.json stays authoritative.
       if (!req.book?.manual) await absMatch(item.id, req.asin, region().abs).catch(() => false);
+      if (!linkCurrent(req, dir)) return false;
       const chapters = await absImproveChapters(item.id, req.book?.manual ? null : req.asin, state.settings.general.region).catch((e) => `error ${e.message}`);
       if (chapters !== 'kept') (String(chapters).startsWith('error') ? logWarn : log)('Chapters', req.book.title, '→', chapters);
+      if (!linkCurrent(req, dir)) return false;
       const u = state.users.find((x) => x.id === req.requestedBy);
       if (u && state.settings.general.tagRequester) {
         await absAddTags(item.id, [`Requested by ${u.username}`]).catch((e) => log('Tagging failed:', e.message));
@@ -589,15 +599,17 @@ async function linkBooks() {
       const req = state.requests.find((r) => r.id === id);
       // downloaded again or removed in the meantime
       if (!req || req.status !== 'available' || req.absId || !req.path) continue;
+      const dir = req.path;
       try {
-        if (await linkInAbs(req)) {
+        if (await linkInAbs(req) && linkCurrent(req, dir)) {
           req.message = null;
           await save.requests();
         }
       } catch (e) { log('ABS link failed:', req.book?.title, e.message); }
       // as before: the notice comes once the link was tried, so the book can be found in Audiobookshelf.
-      // Kept in memory only: a restart before this point loses it (#287)
-      if (req.status === 'available') notify('available', req);
+      // Kept in memory only: a restart before this point loses it (#287). None for a deleted request, and
+      // a copy downloaded again is announced by the run for its own import
+      if (linkCurrent(req, dir)) notify('available', req);
     }
     if (!freshLinks.size) return;
   }
