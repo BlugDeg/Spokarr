@@ -50,6 +50,25 @@ async function fillGenres() {
 }
 
 // ---------- building blocks ----------
+// Audible's genre names can contain commas ("Mystery, Thriller & Suspense"), so the genre fields are
+// separated by ";". Text with commas only (as before) is still split there, except where the pieces
+// make up a known genre name; a field that was not touched keeps exactly what is stored (#104).
+export function splitGenres(text, known = []) {
+  const names = new Set(known.map((n) => String(n).toLowerCase()));
+  const value = String(text || '');
+  if (value.includes(';')) return value.split(';').map((x) => x.trim()).filter(Boolean);
+  const bits = value.split(',').map((x) => x.trim());
+  const out = [];
+  for (let i = 0; i < bits.length; i++) {
+    let j = bits.length; // the longest known name that starts here
+    while (j > i + 1 && !names.has(bits.slice(i, j).join(', ').toLowerCase())) j--;
+    out.push(bits.slice(i, j).join(', '));
+    i = j - 1;
+  }
+  return out.filter(Boolean);
+}
+export const joinGenres = (list) => (list || []).join('; ');
+export const readGenres = (value, stored, known) => (value === joinGenres(stored) ? [...(stored || [])] : splitGenres(value, known));
 const field = (label, input, hint = '') => `<label class="field"><span>${esc(label)}</span>${input}${hint ? `<small>${esc(hint)}</small>` : ''}</label>`;
 const text = (name, value, attrs = '') => `<input name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
 // A stored key, password, token or webhook is never sent to the browser: its field stays empty, and an
@@ -105,8 +124,8 @@ function general() {
       <div class="row-editor" id="rows">${rows.map(rowEditor).join('')}</div>
       <button type="button" class="btn btn-ghost btn-sm" id="addRow">${icon.plus}${esc(t('settings.addRow'))}</button>`, t('settings.rowsHint'))}
     ${section(t('settings.genres'), `
-      ${field(t('settings.genres'), text('discoverGenres', (g.discoverGenres || []).join(', '), 'placeholder="Science Fiction, Krimi" list="genreList"') + `<datalist id="genreList">${(genreNames || []).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`, t('settings.genresHint'))}
-      ${field(t('settings.hiddenGenres'), text('hiddenGenres', (g.hiddenGenres || []).join(', '), 'placeholder="Romance, Erotik" list="genreList"'), t('settings.hiddenGenresHint'))}
+      ${field(t('settings.genres'), text('discoverGenres', joinGenres(g.discoverGenres), 'placeholder="Science Fiction; Krimi" list="genreList"') + `<datalist id="genreList">${(genreNames || []).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`, t('settings.genresHint'))}
+      ${field(t('settings.hiddenGenres'), text('hiddenGenres', joinGenres(g.hiddenGenres), 'placeholder="Romance; Erotik" list="genreList"'), t('settings.hiddenGenresHint'))}
       <div class="grid-2">${field(t('settings.genreSort'), `<select name="genreSort">${['popular','hot','new','rating','old','long'].map((k) => `<option value="${k}" ${k === (g.genreSort || 'popular') ? 'selected' : ''}>${esc(t('sort.' + k))}</option>`).join('')}</select>`, t('settings.genreSortHint'))}
       ${field(t('settings.rowItems'), text('rowItems', g.rowItems ?? 20, 'type="number" min="10" max="50"'), t('settings.rowItemsHint'))}</div>`)}
     ${section(t('settings.defaults'), `
@@ -141,8 +160,8 @@ function bindGeneral() {
           region: f.region.value, contentLanguage: f.contentLanguage.value, tagRequester: f.tagRequester.checked,
           appUrl: f.appUrl.value, stallHours: Number(f.stallHours.value), retryHours: Number(f.retryHours.value), updateCheck: f.updateCheck.checked, requireAuthor: f.requireAuthor.checked,
           discoverRows: [...rows.querySelectorAll('.row-edit')].map((r) => Object.fromEntries([...r.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value]))),
-          discoverGenres: String(f.discoverGenres.value || '').split(',').map((x) => x.trim()).filter(Boolean),
-          hiddenGenres: String(f.hiddenGenres.value || '').split(',').map((x) => x.trim()).filter(Boolean),
+          discoverGenres: readGenres(f.discoverGenres.value, data.general.discoverGenres, genres || []),
+          hiddenGenres: readGenres(f.hiddenGenres.value, data.general.hiddenGenres, genres || []),
           genreSort: f.genreSort.value, rowItems: Math.min(50, Math.max(10, Number(f.rowItems.value) || 20)),
           defaultPermissions: { request: f.request.checked, autoApprove: f.autoApprove.checked, manageRequests: f.manageRequests.checked },
         } });
