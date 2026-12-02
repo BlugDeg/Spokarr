@@ -127,6 +127,7 @@ async function retrySearches() {
   // a few per round, so a long list does not keep the indexers busy
   const due = state.requests.filter((r) => { const t = nextSearchAt(r); return t && t <= Date.now() && !starting.has(r.id); }).slice(0, 5);
   for (const req of due) {
+    const preorder = req.message?.code === 'not_released';
     try {
       await startDownload(req);
     } catch (e) {
@@ -137,6 +138,10 @@ async function retrySearches() {
     if (req.status === 'downloading') {
       log('Found on a later search:', req.book.title);
       notify('approved', req);
+    } else if (preorder && req.status === 'not_found' && req.message?.code !== 'not_released') {
+      // approving a pre-order holds back "not found" until it is out; this was its first search since
+      // the release, so the requester hears about it now – once, later rounds no longer start as a pre-order
+      notify('failed', req, { reasonKey: 'not_found' });
     }
   }
   if (due.length) await save.requests();
