@@ -24,3 +24,10 @@ test('a server under a path of its own is kept', async () => {
   await testNotify('ntfy', { enabled: true, server: 'https://host.example/ntfy/', topic: 'spokarr', token: '' });
   assert.equal(posts[0].url.replace(/\/$/, ''), 'https://host.example/ntfy');
 });
+
+test('a server whose host name is the topic is kept', async () => {
+  const before = posts.length;
+  await testNotify('ntfy', { enabled: true, server: 'http://ntfy', topic: 'ntfy', token: '' });
+  assert.equal(posts.length, before + 1);
+  assert.equal(posts.at(-1).url.replace(/\/$/, ''), 'http://ntfy');
+});
