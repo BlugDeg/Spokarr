@@ -210,12 +210,24 @@ function bindSso() {
   f.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(f.querySelector('[type=submit]'), async () => {
-      try { await save({ oidc: values() }); pageSettings('abs'); } catch (err) { toast(errText(err), 'err'); }
+      try { await save({ oidc: values() }); await reloadAbs('f'); } catch (err) { toast(errText(err), 'err'); }
     });
   });
 }
+// The tab holds two forms, Audiobookshelf and single sign-on, each with its own save. Saving one renders
+// the tab again: the other one is carried over as it is, or what was typed into it and not yet saved (an
+// SSO client secret pasted from the identity provider …) was gone without a word.
+async function reloadAbs(keepId) {
+  const keep = document.getElementById(keepId);
+  await pageSettings('abs');
+  const fresh = document.getElementById(keepId);
+  if (keep && fresh) fresh.parentNode.replaceChild(keep, fresh);
+}
 function bindAbs() {
   bindSso();
+  bindAbsForm();
+}
+function bindAbsForm() {
   const f = document.getElementById('f');
   const values = () => ({ url: f.url.value, publicUrl: f.publicUrl.value, apiKey: secretValue(f.apiKey), libraryId: f.libraryId.value, libraryMount: f.libraryMount.value });
   f.querySelector('#test').addEventListener('click', (e) => busy(e.currentTarget, async () => {
@@ -224,8 +236,12 @@ function bindAbs() {
       const keep = values();
       libraries = r.libraries;
       data.abs = { ...data.abs, ...keep, hasApiKey: keep.apiKey !== null && (data.abs.hasApiKey || !!keep.apiKey) };
-      document.querySelector('.settings-body').innerHTML = abs();
-      bindAbs();
+      // only the Audiobookshelf form is drawn again (for the library list): the SSO card is left as it is
+      const fresh = document.createElement('div');
+      fresh.innerHTML = abs();
+      const old = document.getElementById('f');
+      old.parentNode.replaceChild(fresh.querySelector('#f'), old);
+      bindAbsForm();
       document.getElementById('f').apiKey.value = keep.apiKey || '';
       showTest(true, `${t('settings.testOk')} · Audiobookshelf ${r.version}`);
     } catch (err) { showTest(false, errText(err)); }
@@ -233,7 +249,7 @@ function bindAbs() {
   f.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(f.querySelector('[type=submit]'), async () => {
-      try { await save({ abs: values() }); session.config.absUrl = data.abs.publicUrl || data.abs.url; pageSettings('abs'); } catch (err) { toast(errText(err), 'err'); }
+      try { await save({ abs: values() }); session.config.absUrl = data.abs.publicUrl || data.abs.url; await reloadAbs('fsso'); } catch (err) { toast(errText(err), 'err'); }
     });
   });
 }
