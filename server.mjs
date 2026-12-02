@@ -4,6 +4,7 @@ import http from 'node:http';
 import fss from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { flushLog } from './src/util.mjs';
 import { absEnabled, absLibraries, absStatus, absUsers } from './src/abs.mjs';
 import { browseGenre, categoryIndex, contentLanguage, discoverRow, discoverRows, genreNames, LIST_SORTS, listBy, REGIONS, searchAudible, SORTS } from './src/audible.mjs';
 import { can, endSessionsOf, login, logout, publicUser, sessionUser, setupRequired, ssoLogin } from './src/auth.mjs';
@@ -613,6 +614,7 @@ try {
 } catch (e) {
   // a data file that cannot be read: stop rather than start empty and overwrite it on the next save
   logError(e.message);
+  await flushLog();
   process.exit(1);
 }
 server.listen(PORT, () => {
@@ -636,6 +638,7 @@ async function shutdown(signal) {
   // each save.*() is queued behind the writes still running for that file; one that fails is logged
   // and must not keep the others from finishing
   await Promise.allSettled(Object.values(save).map((write) => write()));
+  await flushLog();
   process.exit(0);
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
