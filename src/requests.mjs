@@ -181,8 +181,12 @@ async function searchAndStart(req, guid) {
     logWarn('No release:', req.book.title, releases.length ? `– ${releases.length} results, none a safe match` : '– nothing found on the indexers');
     return;
   }
-  // replacing a stalled or running download: remove the old one from its client first
-  if (running) await removeClientDownload(req.download).catch((e) => log('Removing old download failed:', e.message));
+  // replacing a stalled, running or failed download: remove the old one from its client first. A failed
+  // torrent left in Transmission or Deluge was handed back as the "duplicate" of the same release, so
+  // Retry took over the broken torrent and failed again at once (#90). A finished download whose
+  // import failed stays: adding it again picks it up and imports it once more, without a new download.
+  const broken = req.status === 'failed' && req.download && req.message?.code === 'download_failed';
+  if (running || broken) await removeClientDownload(req.download).catch((e) => log('Removing old download failed:', e.message));
   Object.assign(req, { progress: 0, message: null, release: null, nzo: null, download: null, misses: 0, eta: '', stalled: false, lastProgress: 0, progressAt: Date.now(), updatedAt: new Date().toISOString() });
   req.download = await startClientDownload(req, rel);
   req.release = { title: rel.title, size: rel.size, guid: rel.guid, indexer: rel.indexer, protocol: rel.protocol || 'usenet' };
