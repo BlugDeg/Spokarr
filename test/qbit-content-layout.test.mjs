@@ -25,7 +25,7 @@ const { sendToQbit, qbitStatus } = await import('../src/qbit.mjs');
 
 test('a torrent is added with its own folder, whatever the default layout', async () => {
   await sendToQbit('r1', { link: 'magnet:?xt=urn:btih:abc' });
-  assert.equal(added.get('contentLayout'), 'Original');
+  assert.equal(added.get('contentLayout'), 'Subfolder');
   assert.equal(added.get('root_folder'), 'true'); // qBittorrent before 4.3.2
 });
 

@@ -76,10 +76,12 @@ export async function sendToQbit(reqId, rel) {
   form.set('stopped', 'false');
   if (conf.category) form.set('category', conf.category);
   form.set('tags', tag);
-  // Keep the torrent's own folder even when qBittorrent's default is "Don't create subfolder": then the
+  // Give the torrent its own folder even when qBittorrent's default is "Don't create subfolder": then the
   // content path of a multi-file torrent is the shared save folder, and every other download in it was
-  // imported into the book (#86). root_folder is the same switch for qBittorrent before 4.3.2.
-  form.set('contentLayout', 'Original');
+  // imported into the book (#86). "Subfolder" always creates one – "Original" keeps the torrent's own
+  // layout, and a torrent without a root folder would still land in the save folder. root_folder is the
+  // same switch for qBittorrent before 4.3.2.
+  form.set('contentLayout', 'Subfolder');
   form.set('root_folder', 'true');
   const out = await qbit('torrents/add', { method: 'POST', form });
   if (/fail/i.test(String(out))) throw new UserError('qbit_rejected');
@@ -102,7 +104,7 @@ export async function qbitStatus(tag) {
     // a torrent added without its own folder (before the fix above, or by hand): the content path is
     // the save folder itself, which holds other downloads too, so it is not imported as the book
     const strip = (x) => String(x || '').replace(/[\\/]+$/, '');
-    if (t.content_path && strip(t.content_path) === strip(t.save_path)) return { state: 'failed', message: 'no own folder – set the content layout to "Original" or "Create subfolder" in qBittorrent and retry' };
+    if (t.content_path && strip(t.content_path) === strip(t.save_path)) return { state: 'failed', message: 'no own folder – set the content layout to "Create subfolder" in qBittorrent and retry' };
     return { state: 'done', path: t.content_path || t.save_path, keep: true };
   }
   return {
