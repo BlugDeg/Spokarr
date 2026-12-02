@@ -1,6 +1,6 @@
 // Transmission download client (torrents), RPC protocol (Transmission 2.80+, labels from 3.0)
 import { state } from './store.mjs';
-import { trimUrl, UserError } from './util.mjs';
+import { logWarn, trimUrl, UserError } from './util.mjs';
 
 export const transmissionEnabled = (conf = state.settings.transmission) => !!conf && conf.enabled === true && !!conf.url;
 
@@ -75,6 +75,9 @@ export async function torrentSource(link) {
   return { filename: link };
 }
 
+/** A label Transmission takes: no commas (it refuses those) and not empty. */
+export const transmissionLabel = (s) => String(s || '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+
 /** Adds the torrent and returns its info hash, which identifies it from then on. */
 export async function sendToTransmission(reqId, rel) {
   const conf = state.settings.transmission;
@@ -83,8 +86,14 @@ export async function sendToTransmission(reqId, rel) {
   const out = await transmission('torrent-add', args);
   const t = out['torrent-added'] || out['torrent-duplicate'];
   if (!t?.hashString) throw new UserError('transmission_rejected', { message: 'no torrent' });
-  // Label for overview in the Transmission UI (3.0+); older versions simply do not know labels
-  if (conf.label) await transmission('torrent-set', { ids: [t.hashString], labels: [conf.label] }).catch(() => {});
+  // Label for overview in the Transmission UI (3.0+); older versions simply do not know labels.
+  // Transmission refuses a label with a comma ("labels cannot contain comma (,) character") and the
+  // torrent then had none, without a word (#264)
+  const label = transmissionLabel(conf.label);
+  if (label) {
+    await transmission('torrent-set', { ids: [t.hashString], labels: [label] })
+      .catch((e) => logWarn('Transmission label not set:', e.params?.message || e.message));
+  }
   return t.hashString;
 }
 
