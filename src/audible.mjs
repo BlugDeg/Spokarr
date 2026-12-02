@@ -175,10 +175,18 @@ const carriesName = (book, kind, value) => {
 
 // A series is sorted after it has been narrowed down to its own parts - sorting it at the API would
 // drop parts, because the API sorts before we filter. Part number is the natural default.
-const partSeq = (book, key) => Number(String(((book.series || []).find((s) => seriesKey(s.title) === key) || {}).seq || '').replace(',', '.')) || 0;
+// parseFloat: a box set "1-3" sorts with part 1 (it was NaN → 0, before part 1); no number at all sorts
+// last instead of first (#73)
+const partSeq = (book, key) => {
+  const n = parseFloat(String(((book.series || []).find((s) => seriesKey(s.title) === key) || {}).seq || '').replace(',', '.'));
+  return Number.isFinite(n) ? n : Infinity;
+};
 const SERIES_SORT = {
   ...LOCAL_SORT,
-  part: (key) => (a, b) => partSeq(a, key) - partSeq(b, key),
+  part: (key) => (a, b) => {
+    const x = partSeq(a, key), y = partSeq(b, key);
+    return x === y ? 0 : x - y;
+  },
 };
 
 /**
