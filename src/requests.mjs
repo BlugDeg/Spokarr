@@ -445,9 +445,9 @@ async function importDownload(req, storage, keepSource) {
   log('Imported', dest);
 }
 
-async function linkInAbs(req, tries = 24) {
+async function linkInAbs(req, tries = 24, { scan = true } = {}) {
   if (!absEnabled()) return true;
-  await absScan();
+  if (scan) await absScan();
   const absPath = path.join(state.settings.abs.libraryMount || LIBRARY_DIR, path.relative(LIBRARY_DIR, req.path));
   for (let i = 0; i < tries; i++) {
     await new Promise((r) => setTimeout(r, 5000));
@@ -488,7 +488,10 @@ async function retryUnlinked() {
     if (req.linkRetryAt && now - req.linkRetryAt < 10 * 60e3) continue;
     req.linkRetryAt = now;
     try {
-      if (await linkInAbs(req, 2)) {
+      // only look at the item list again: the import already started a (forced) scan, and Audiobookshelf's
+      // watcher picks up later changes. A forced full scan every 10 minutes for a day was a heavy load on
+      // large libraries for a book whose path never matches (#67)
+      if (await linkInAbs(req, 2, { scan: false })) {
         req.message = null;
         delete req.linkRetryAt;
         log('Linked in Audiobookshelf after a later scan:', req.book.title);
