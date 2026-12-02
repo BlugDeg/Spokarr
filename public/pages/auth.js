@@ -12,6 +12,11 @@ const shell = (inner) => `
     </div>
   </div>`;
 
+// Kept for the life of the page: switching the language renders the login page again, and by then the
+// one-time signals below (the sign-out flag, ?sso_error) are used up - that render went to the provider (#135).
+let noAutoLaunch = false;
+let lastSsoErr = '';
+
 export function renderLogin(root, onDone) {
   const setup = session.status?.setupRequired;
   const needsAbs = setup && !session.status?.absConfigured;
@@ -19,14 +24,18 @@ export function renderLogin(root, onDone) {
   // Single sign-on (set up by an admin) and an error the provider sent back with the browser
   const sso = setup ? null : session.status?.sso;
   const query = new URLSearchParams(location.search);
-  const ssoErr = query.get('sso_error');
-  if (ssoErr) history.replaceState(null, '', location.pathname + location.hash);
+  const ssoErrParam = query.get('sso_error');
+  if (ssoErrParam) history.replaceState(null, '', location.pathname + location.hash);
   // ?autoLaunch=0 (as in Audiobookshelf) skips the redirect and shows the password form
   const bypass = query.get('autoLaunch') === '0';
   let signedOut = false;
   try { signedOut = sessionStorage.getItem('spokarr_signed_out') === '1'; sessionStorage.removeItem('spokarr_signed_out'); } catch { /* private mode */ }
+  if (signedOut) lastSsoErr = '';
+  if (ssoErrParam) lastSsoErr = ssoErrParam;
+  const ssoErr = lastSsoErr;
+  if (ssoErr || bypass || signedOut) noAutoLaunch = true;
   // Straight to the provider – but not after an error (no redirect loop) or right after signing out
-  if (sso?.autoLaunch && !ssoErr && !bypass && !signedOut) { location.href = '/api/auth/oidc/start'; return; }
+  if (sso?.autoLaunch && !noAutoLaunch) { location.href = '/api/auth/oidc/start'; return; }
   const hidePw = sso?.hidePassword && !bypass;
   root.innerHTML = shell(`
     ${setup ? `<h1>${esc(t('setup.title'))}</h1><div class="steps"><span class="step done">1</span><span class="step on">2</span></div>
