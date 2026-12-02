@@ -18,10 +18,11 @@ const products = Array.from({ length: 50 }, (_, i) => ({
   release_date: today, content_delivery_type: 'SinglePartBook',
 }));
 let down = true;
+let downKeywords = false; // only the custom (keyword) row fails
 let calls = 0;
-globalThis.fetch = async () => {
+globalThis.fetch = async (u) => {
   calls++;
-  if (down) throw new TypeError('fetch failed');
+  if (down || (downKeywords && String(u).includes('keywords='))) throw new TypeError('fetch failed');
   return new Response(JSON.stringify({ products }), { status: 200 });
 };
 
@@ -43,6 +44,32 @@ test('rows that failed are loaded again after a minute, good rows are kept for 3
     const later = await discoverRows();
     assert.equal(calls, 0, 'a good result is still served from the cache');
     assert.ok(later.every((r) => r.items.length));
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('only the failed row is asked again, the good rows are not', async () => {
+  state.settings.general.discoverRows = [{ title: 'Rufus Beck', keywords: 'rufus beck' }];
+  state.settings.general.rowItems = 10;
+  downKeywords = true;
+  const first = await discoverRows();
+  const custom = first.find((r) => r.id === 'custom0');
+  assert.ok(custom.error, 'the keyword row failed');
+  assert.ok(first.filter((r) => r.id !== 'custom0').every((r) => !r.error && r.items.length), 'the other rows are fine');
+
+  const realNow = Date.now;
+  try {
+    calls = 0;
+    Date.now = () => realNow() + 30e3;
+    await discoverRows();
+    assert.equal(calls, 0, 'not asked again within the first minute');
+
+    downKeywords = false;
+    Date.now = () => realNow() + 2 * 60e3;
+    const back = await discoverRows();
+    assert.ok(calls > 0 && calls <= 3, `only the failed row is fetched (${calls} calls)`);
+    assert.ok(back.every((r) => !r.error && r.items.length));
   } finally {
     Date.now = realNow;
   }

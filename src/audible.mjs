@@ -426,11 +426,21 @@ export async function discoverRows(sortOverride = '') {
       try { return { id, title, items: (await fn(limit)).slice(0, limit) }; } catch (e) { return { id, title, items: [], error: e.message }; }
     }));
   });
-  // A row that failed (Audible timed out or answered 5xx) must not stay empty for 30 minutes (#127):
-  // such a result is kept for one minute only, then the rows are loaded again.
-  if (rows.some((r) => r.error) && !rows.retry) {
-    uncache(key);
-    return cached(key, DISCOVER_ERROR_TTL, async () => Object.assign(rows, { retry: true }));
+  // A row that failed (Audible timed out or answered 5xx) must not stay empty for 30 minutes (#127). Only
+  // that row is asked again, after a pause that grows from one to ten minutes: loading every row again
+  // each minute while one row keeps failing would get Spokarr throttled by Audible. The good rows keep
+  // their 30 minutes.
+  const failed = rows.filter((r) => r.error);
+  if (failed.length && (!rows.retryAt || rows.retryAt <= Date.now())) {
+    rows.retryWait = Math.min((rows.retryWait || DISCOVER_ERROR_TTL / 2) * 2, 10 * 60e3);
+    rows.retryAt = Date.now() + rows.retryWait;
+    const defs = new Map(rowDefs(sortOverride).map(([id, , fn]) => [id, fn]));
+    await Promise.all(failed.map(async (r) => {
+      const fn = defs.get(r.id);
+      if (!fn) return;
+      try { r.items = (await fn(limit)).slice(0, limit); delete r.error; } catch (e) { r.error = e.message; }
+    }));
+    if (!rows.some((r) => r.error)) { delete rows.retryAt; delete rows.retryWait; }
   }
   return rows;
 }
