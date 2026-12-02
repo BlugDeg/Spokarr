@@ -76,6 +76,7 @@ export async function testProwlarr(conf) {
   };
 }
 
+const PROWLARR_SEARCH_MS = 150e3;
 /** One search across all indexers in Prowlarr (usenet and torrent). */
 async function searchProwlarr(q) {
   const conf = state.settings.prowlarr;
@@ -84,8 +85,15 @@ async function searchProwlarr(q) {
   u.searchParams.set('type', 'search');
   u.searchParams.set('limit', '100');
   for (const c of String(conf.categories || '3030').split(',').map((x) => x.trim()).filter(Boolean)) u.searchParams.append('categories', c);
-  const list = await fetchJson(u, { headers: prowlarrHeaders(conf) }, 45000)
-    .catch((e) => { throw new UserError(e.status === 401 ? 'prowlarr_bad_key' : 'prowlarr_unreachable', { url: conf.url }); });
+  // Prowlarr answers only once every indexer has answered, timed out or used up its retries: one slow
+  // indexer took the whole answer past the 45 s Spokarr waited, and the results of all the others were
+  // lost with it as "not reachable" (#247). Wait longer than Prowlarr's own per-indexer limits, and say
+  // what it was.
+  const list = await fetchJson(u, { headers: prowlarrHeaders(conf) }, PROWLARR_SEARCH_MS)
+    .catch((e) => {
+      if (e?.name === 'TimeoutError') throw new UserError('prowlarr_timeout', { url: conf.url, s: PROWLARR_SEARCH_MS / 1000 });
+      throw new UserError(e.status === 401 ? 'prowlarr_bad_key' : 'prowlarr_unreachable', { url: conf.url });
+    });
   return (Array.isArray(list) ? list : []).map((r) => ({
     title: r.title || '',
     guid: r.guid || r.downloadUrl || r.magnetUrl,
