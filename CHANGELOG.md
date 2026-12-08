@@ -3,6 +3,15 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.6] – 2026-12-08
+
+### Fixed
+- A book that was removed from Audiobookshelf no longer stays "available": the book page offers *Request*
+  again instead of a *Listen* button that leads nowhere, and the request goes through instead of failing
+  with "already requested". A book counts as removed only when Audiobookshelf has answered and the linked
+  item is gone – not while Audiobookshelf is unreachable or the import has not been scanned yet. Follows
+  and reading lists do not request a removed book again on their own (#124, reported by @mattmattox).
+
 ## [0.14.5] – 2026-12-08
 
 28 fixes by @mattmattox, each with its own issue and test, checked against real Audiobookshelf,

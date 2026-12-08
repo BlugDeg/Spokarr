@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
-import { absAddTags, absEnabled, absImproveChapters, absItems, absMatch, absScan } from './abs.mjs';
+import { absAddTags, absEnabled, absImproveChapters, absItems, absListKnown, absMatch, absScan } from './abs.mjs';
 import { contentLanguage, getBook, region } from './audible.mjs';
 import { findReleases } from './indexers.mjs';
 import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload } from './downloads.mjs';
@@ -32,6 +32,17 @@ export function publicRequest(r) {
   };
 }
 
+/**
+ * Tells whether a request's book was removed from Audiobookshelf: the request was linked to a library item,
+ * Audiobookshelf has answered with its list, and the item is not in it (deleted, or its folder is missing).
+ * An Audiobookshelf that is down, or an import not scanned yet (no absId), is not "removed" (#124).
+ */
+function removedCheck(items) {
+  if (!absListKnown()) return () => false;
+  const ids = new Set(items.map((i) => i.id));
+  return (req) => req.status === 'available' && !!req.absId && !ids.has(req.absId);
+}
+
 /** Status of a book for the interface: available in the library, or the state of its request. */
 export async function statusResolver({ strict = false } = {}) {
   const items = await absItems({ strict });
@@ -43,6 +54,7 @@ export async function statusResolver({ strict = false } = {}) {
     .filter((i) => i.key && i.author && !i.asin)
     .map((i) => [`${i.key}|${i.author}`, i]));
   const reqByAsin = new Map(state.requests.map((r) => [r.asin, r]));
+  const removed = removedCheck(items);
   return (book) => {
     let abs = byAsin.get(book.asin);
     if (!abs) {
@@ -54,6 +66,8 @@ export async function statusResolver({ strict = false } = {}) {
     }
     if (abs) return { state: 'available', absId: abs.id };
     const req = reqByAsin.get(book.asin);
+    // removed from Audiobookshelf: the book can be requested like any other (#124)
+    if (req && removed(req)) return null;
     if (req && req.status !== 'declined') return { state: req.status, progress: req.progress || 0, requestId: req.id };
     return null;
   };
@@ -358,7 +372,11 @@ export async function createRequest(user, asin) {
 
 async function submitRequest(user, asin, book, guid = null) {
   let req = state.requests.find((r) => r.asin === asin);
-  if (req && !['declined', 'not_found', 'failed'].includes(req.status)) throw new UserError('already_requested', {}, 409);
+  // A book that was removed from Audiobookshelf can be requested again, by a person: follows and reading
+  // lists leave it alone (autoRequest), the copy may have been deleted on purpose (#124)
+  const gone = !!req && req.status === 'available' && !!req.absId && removedCheck(await absItems())(req);
+  if (req && !gone && !['declined', 'not_found', 'failed'].includes(req.status)) throw new UserError('already_requested', {}, 409);
+  if (gone) for (const k of ['absId', 'path', 'download', 'linkScanned', 'linkRetryAt']) delete req[k];
   // An approved pre-order that is only waiting for its release date is not over: asking again would hand
   // it to someone else and drop the approval (#133). A "not found" request that is merely searched again
   // now and then can still be requested again – the book page offers that.

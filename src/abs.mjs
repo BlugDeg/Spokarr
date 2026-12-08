@@ -140,6 +140,9 @@ const PAGE_WAIT = 20e3;
 // the mount picks the library when none is chosen (libraryId), so a new one is another library
 const source = () => `${cfg().url}|${cfg().libraryId}|${cfg().libraryMount}`;
 
+/** Whether Audiobookshelf has answered with the list of the library set up now (it may be minutes old). */
+export const absListKnown = () => lastGood?.from === source();
+
 /**
  * One shared fetch of the whole library; callers that come while it runs get the same one. Cached per
  * source: a fetch still running when the settings change belongs to the old library, and callers after
