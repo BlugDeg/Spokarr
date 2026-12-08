@@ -33,8 +33,8 @@ export function publicRequest(r) {
 }
 
 /** Status of a book for the interface: available in the library, or the state of its request. */
-export async function statusResolver() {
-  const items = await absItems();
+export async function statusResolver({ strict = false } = {}) {
+  const items = await absItems({ strict });
   const byAsin = new Map(items.filter((i) => i.asin).map((i) => [i.asin, i]));
   // Title fallback only for library items without ASIN and only with a matching author - a title-only
   // comparison matches every book with the same title. Items with an ASIN match by ASIN alone, so a
@@ -127,6 +127,7 @@ async function retrySearches() {
   // a few per round, so a long list does not keep the indexers busy
   const due = state.requests.filter((r) => { const t = nextSearchAt(r); return t && t <= Date.now() && !starting.has(r.id); }).slice(0, 5);
   for (const req of due) {
+    const preorder = req.message?.code === 'not_released';
     try {
       await startDownload(req);
     } catch (e) {
@@ -137,6 +138,10 @@ async function retrySearches() {
     if (req.status === 'downloading') {
       log('Found on a later search:', req.book.title);
       notify('approved', req);
+    } else if (preorder && req.status === 'not_found' && req.message?.code !== 'not_released') {
+      // approving a pre-order holds back "not found" until it is out; this was its first search since
+      // the release, so the requester hears about it now – once, later rounds no longer start as a pre-order
+      notify('failed', req, { reasonKey: 'not_found' });
     }
   }
   if (due.length) await save.requests();
@@ -213,6 +218,18 @@ async function searchAndStart(req, guid) {
     return;
   }
   if (chaptarrEnabled() && !guid) return handToChaptarr(req);
+  // A finished download whose import failed (no permission, disk full) is still in its client: import it
+  // from there. Adding the same release again only works where the client hands back the torrent it
+  // already has (Transmission, Deluge) – qBittorrent drops the duplicate (a magnet gets 409), the new tag
+  // never shows up and Retry ended in "not found in download client" every time (#239).
+  if (req.status === 'failed' && req.message?.code === 'import_failed' && req.download && (!guid || guid === req.release?.guid)) {
+    const st = await clientStatus(req.download).catch(() => null);
+    if (st?.state === 'done') {
+      Object.assign(req, { status: 'downloading', message: null, stalled: false, misses: 0, progressAt: Date.now(), updatedAt: new Date().toISOString() });
+      log('Importing again from the download client:', req.book.title);
+      return;
+    }
+  }
   const releases = await findReleases(req.book, req.searchTerm);
   const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok);
   const running = req.status === 'downloading' && req.download;
@@ -240,8 +257,17 @@ async function searchAndStart(req, guid) {
   // import failed stays: adding it again picks it up and imports it once more, without a new download.
   const broken = req.status === 'failed' && req.download && req.message?.code === 'download_failed';
   if (running || broken) await removeClientDownload(req.download).catch((e) => log('Removing old download failed:', e.message));
+  const before = req.message;
   Object.assign(req, { progress: 0, message: null, release: null, nzo: null, download: null, misses: 0, eta: '', stalled: false, lastProgress: 0, progressAt: Date.now(), updatedAt: new Date().toISOString() });
-  req.download = await startClientDownload(req, rel);
+  try {
+    req.download = await startClientDownload(req, rel);
+  } catch (e) {
+    // a pre-order whose release could not be handed to the download client (client down) keeps its
+    // "not released" mark: without it nextSearchAt() has nothing to go on and, with search again off,
+    // the book is never searched again
+    if (before?.code === 'not_released') req.message = before;
+    throw e;
+  }
   req.release = { title: rel.title, size: rel.size, guid: rel.guid, indexer: rel.indexer, protocol: rel.protocol || 'usenet' };
   req.status = 'downloading';
   // the pick is used once – "search again" on a stalled download must be free to choose another one
@@ -369,8 +395,10 @@ export async function autoRequest(user, asin, source) {
   if (!user || user.disabled || (!user.permissions?.request && user.role !== 'admin')) return null;
   if (state.requests.some((r) => r.asin === asin)) return null;
   const book = await bookFor(asin);
-  // already in the library – with title and author, so an item without ASIN is recognised too (#63)
-  const owned = await statusResolver().then((st) => st(book)).catch(() => null);
+  // already in the library – with title and author, so an item without ASIN is recognised too (#63).
+  // An Audiobookshelf that has never answered throws here: the callers try again later instead of
+  // requesting a book that may well be in the library (#285)
+  const owned = (await statusResolver({ strict: true }))(book);
   if (owned?.state === 'available') return null;
   const req = await submitRequest(user, asin, book);
   req.source = source;
@@ -541,14 +569,25 @@ async function importDownload(req, storage, keepSource) {
   log('Imported', dest);
 }
 
+/**
+ * Whether a link that began at `dir` still belongs to the request. Linking runs beside poll() and the
+ * API (#287): a request deleted meanwhile is left alone, and one downloaded again ("Title (2)") is linked
+ * by the run for its new import – this one would find the old item and keep the new one unlinked.
+ */
+const linkCurrent = (req, dir) => req.status === 'available' && req.path === dir && state.requests.includes(req);
+
 async function linkInAbs(req, tries = 24, { scan = true } = {}) {
   if (!absEnabled()) return true;
+  const dir = req.path;
   if (scan) await absScan();
-  const absPath = path.join(state.settings.abs.libraryMount || LIBRARY_DIR, path.relative(LIBRARY_DIR, req.path));
+  const absPath = path.join(state.settings.abs.libraryMount || LIBRARY_DIR, path.relative(LIBRARY_DIR, dir));
   for (let i = 0; i < tries; i++) {
     await new Promise((r) => setTimeout(r, 5000));
+    if (!linkCurrent(req, dir)) return false;
     uncache('abs:items');
-    const items = await absItems();
+    // a list from after the scan, not the last one kept for page views (#285)
+    const items = await absItems({ fresh: true });
+    if (!linkCurrent(req, dir)) return false;
     // Chaptarr's folder names can differ in detail from what Spokarr expects: fall back to the last two
     // parts of the path (Author/Title). Only for Chaptarr: Spokarr knows the exact folder of its own
     // imports, and before ABS has scanned it, another folder with the same Author/Title (an older
@@ -560,8 +599,10 @@ async function linkInAbs(req, tries = 24, { scan = true } = {}) {
       // A manual book is exactly the edition that is no longer on Audible: matching it would overwrite
       // narrator and runtime with the current edition, so its own metadata.json stays authoritative.
       if (!req.book?.manual) await absMatch(item.id, req.asin, region().abs).catch(() => false);
+      if (!linkCurrent(req, dir)) return false;
       const chapters = await absImproveChapters(item.id, req.book?.manual ? null : req.asin, state.settings.general.region).catch((e) => `error ${e.message}`);
       if (chapters !== 'kept') (String(chapters).startsWith('error') ? logWarn : log)('Chapters', req.book.title, '→', chapters);
+      if (!linkCurrent(req, dir)) return false;
       const u = state.users.find((x) => x.id === req.requestedBy);
       if (u && state.settings.general.tagRequester) {
         await absAddTags(item.id, [`Requested by ${u.username}`]).catch((e) => log('Tagging failed:', e.message));
@@ -574,6 +615,41 @@ async function linkInAbs(req, tries = 24, { scan = true } = {}) {
 }
 
 /**
+ * Linking a book in Audiobookshelf waits for its scan: up to 24 × 5 s after an import, 10 s for each
+ * retry. Inside poll() that held up the progress, imports and failure checks of every other download
+ * for minutes, so it runs here in the background, one book at a time (#287). A book that a restart
+ * cuts off is "available" with "not scanned yet" on disk, so retryUnlinked() picks it up again.
+ */
+const freshLinks = new Set();
+let linkRun = null;
+async function linkBooks() {
+  for (;;) {
+    // as before in poll(): earlier books first, a fresh import that is not found yet is retried on the next run
+    await retryUnlinked();
+    for (const id of freshLinks) {
+      freshLinks.delete(id);
+      const req = state.requests.find((r) => r.id === id);
+      // downloaded again or removed in the meantime
+      if (!req || req.status !== 'available' || req.absId || !req.path) continue;
+      const dir = req.path;
+      try {
+        if (await linkInAbs(req) && linkCurrent(req, dir)) {
+          req.message = null;
+          await save.requests();
+        }
+      } catch (e) { log('ABS link failed:', req.book?.title, e.message); }
+      // as before: the notice comes once the link was tried, so the book can be found in Audiobookshelf.
+      // Kept in memory only: a restart before this point loses it (#287). None for a deleted request, and
+      // a copy downloaded again is announced by the run for its own import
+      if (linkCurrent(req, dir)) notify('available', req);
+    }
+    if (!freshLinks.size) return;
+  }
+}
+/** The running link job, for tests: resolves once every queued book had its turn. */
+export const linking = () => linkRun || Promise.resolve();
+
+/**
  * A book Audiobookshelf had not scanned within two minutes is looked for again every 10 minutes for a
  * day, so the ABS match, the chapters and the "Requested by" tag still happen after a slow scan.
  */
@@ -581,14 +657,15 @@ async function retryUnlinked() {
   const now = Date.now();
   for (const req of state.requests) {
     if (req.status !== 'available' || req.absId || !req.path || req.message?.code !== 'not_scanned_yet') continue;
+    if (freshLinks.has(req.id)) continue; // its first link after the import is still queued
     const since = Date.parse(req.updatedAt || '') || now;
     if (now - since > 24 * 3600e3) continue;
     if (req.linkRetryAt && now - req.linkRetryAt < 10 * 60e3) continue;
     req.linkRetryAt = now;
     try {
-      // One forced scan on the first retry: the import's own scan may have failed while Audiobookshelf was
+      // One library scan on the first retry: the import's own scan may have failed while Audiobookshelf was
       // restarting (#61), and without a folder watcher nothing else would find the book. After that only
-      // the item list is read again – a forced full scan every 10 minutes for a day was a heavy load on
+      // the item list is read again – a full scan every 10 minutes for a day was a heavy load on
       // large libraries for a book whose path never matches (#67)
       const scan = !req.linkScanned;
       req.linkScanned = true;
@@ -625,36 +702,73 @@ export function recoverInterrupted() {
       markFailed(req, req.status ? 'no download in the client' : 'the request could not be started');
       log('Stranded request marked as failed:', req.book?.title);
     }
+    // linkInAbs() sets absId as soon as Audiobookshelf lists the item, then matches, fixes the chapters and
+    // tags it. A restart in between left absId saved with "not scanned yet", and retryUnlinked() skips a
+    // request with absId: the match and tag never came. Without it the link is done again (#291)
+    if (req.status === 'available' && req.absId && req.path && req.message?.code === 'not_scanned_yet') {
+      changed = true;
+      delete req.absId;
+      log('Interrupted Audiobookshelf link picked up again:', req.book?.title);
+    }
   }
   return changed;
 }
 
+// the client did not answer at all (not: answered with an error such as a bad API key)
+const unreachable = (e) => /_unreachable$/.test(e?.code || '') || e?.name === 'TimeoutError' || e?.name === 'AbortError'
+  || (e instanceof TypeError && /fetch failed/i.test(e.message));
+
 // when poll() last looked at each running download (in memory: a restart counts as a gap)
 const lastLook = new Map();
+// the progress of each download as last written to requests.json
+const savedProgress = new Map();
+/** For tests: the requests whose saved progress is remembered. */
+export const savedProgressIds = () => [...savedProgress.keys()];
+// what of a download is worth a write of requests.json; progress, eta and the stall clock are not (#288)
+const persisted = (r) => JSON.stringify([r.status, r.message, r.path, r.absId, r.stalled, r.download, r.linkRetryAt]);
 let recovered = false;
 let polling = false;
 let retryRun = null;
 export async function poll() {
   if (polling) return;
   polling = true;
+  // requests.json is 4 MB with 2,000 requests: rewritten every 15 s while anything downloads, it wore
+  // out SD cards and SSDs. Written only when something worth keeping changed (#288)
+  let dirty = false;
   try {
     for (const req of state.requests) {
       // requests from 0.2.x only knew SABnzbd
-      if (req.status === 'downloading' && req.nzo && !req.download) req.download = { client: 'sab', ref: req.nzo };
+      if (req.status === 'downloading' && req.nzo && !req.download) { req.download = { client: 'sab', ref: req.nzo }; dirty = true; }
     }
     if (!recovered) {
       recovered = true;
       if (recoverInterrupted()) await save.requests();
     }
-    await retryUnlinked();
+    linkRun ??= linkBooks().catch((e) => log('ABS link failed:', e.message)).finally(() => { linkRun = null; });
     // in the background: one slow or unreachable indexer (30-45 s per query, up to 5 searches) held up
     // the status of every download for minutes, so finished downloads waited to be imported (#84)
     retryRun ??= retrySearches().catch((e) => log('Search again failed:', e.message)).finally(() => { retryRun = null; });
     const active = state.requests.filter((r) => r.status === 'downloading' && r.download);
+    // a download that left `active` was compared at the end of the poll where it finished (or deleted):
+    // its entry goes now, before the early return below, so finished and deleted requests do not pile up
+    for (const id of savedProgress.keys()) if (!active.some((r) => r.id === id)) savedProgress.delete(id);
+    for (const req of active) if (!savedProgress.has(req.id)) savedProgress.set(req.id, req.progress || 0);
+    const before = new Map(active.map((r) => [r.id, persisted(r)]));
     if (!active.length) return;
+    // a client that is off or drops packets cost its full timeout (SABnzbd 15 s) once per download, one
+    // after another: 150 downloads held up the poll – and every other client's finished downloads – for
+    // over half an hour. After one such failure its other downloads wait for the next poll (#283)
+    const down = new Set();
     for (const req of active) {
+      if (down.has(req.download.client)) continue;
       let st;
-      try { st = await clientStatus(req.download); } catch (e) { log('Download status failed:', req.book.title, e.message); continue; }
+      try { st = await clientStatus(req.download); } catch (e) {
+        if (unreachable(e)) {
+          down.add(req.download.client);
+          log('Download status failed:', CLIENT_NAMES[req.download.client] || req.download.client, 'cannot be reached, its downloads are checked on the next poll:', e.message);
+        } else log('Download status failed:', req.book.title, e.message);
+        continue;
+      }
       if (st.state === 'downloading') {
         const now = Date.now();
         // Spokarr was stopped or the host slept: time without a look is not time without progress, so the
@@ -714,12 +828,17 @@ export async function poll() {
           // Chaptarr imports on its own – the book is already in the library
           if (st.imported) req.path = st.path;
           else await importDownload(req, st.path, !!st.keep);
-          // the files are in the library now: after a restart only the Audiobookshelf link is left to do
-          await save.requests();
-          const ok = await linkInAbs(req);
+          // the files are in the library now: after a restart only the Audiobookshelf link is left to do.
+          // That waits for the scan, so it happens in the background, not in this poll (#287)
           req.status = 'available';
-          req.message = ok ? null : msg('not_scanned_yet');
-          notify('available', req);
+          req.message = absEnabled() ? msg('not_scanned_yet') : null;
+          // retryUnlinked() counts its day from here
+          req.updatedAt = new Date().toISOString();
+          await save.requests();
+          if (absEnabled()) {
+            freshLinks.add(req.id); // notified after its link attempt
+            linkRun ??= linkBooks().catch((e) => log('ABS link failed:', e.message)).finally(() => { linkRun = null; });
+          } else notify('available', req);
         } catch (e) {
           req.status = 'failed';
           req.message = msg('import_failed', { error: e.message });
@@ -729,7 +848,12 @@ export async function poll() {
       }
       req.updatedAt = new Date().toISOString();
     }
-    await save.requests();
+    // progress counts once it moved by a percentage point; the API serves it from memory meanwhile
+    if (active.some((r) => persisted(r) !== before.get(r.id) || Math.abs((r.progress || 0) - savedProgress.get(r.id)) >= 1)) dirty = true;
+    if (dirty) {
+      await save.requests();
+      for (const req of active) savedProgress.set(req.id, req.progress || 0);
+    }
   } catch (e) {
     log('Download sync failed:', e.message);
   } finally {

@@ -127,33 +127,95 @@ export const authorFromPath = (p) => {
   return looksLikeName(parent) ? firstAuthor(parent) : '';
 };
 
-export async function absItems() {
+// Last list Audiobookshelf answered, per server and library. A refresh that fails (a big library that
+// takes too long, a restart) keeps using it: an empty list meant "nothing is owned", so book pages
+// offered owned books and follows and reading lists requested them again (#285)
+let lastGood = null;
+// Last failed fetch: for a minute nobody asks again, so a hung Audiobookshelf costs one wait a minute,
+// not one per page view (#285)
+let failed = null;
+const LIST_TTL = 60e3;
+const PAGE_WAIT = 20e3;
+
+// the mount picks the library when none is chosen (libraryId), so a new one is another library
+const source = () => `${cfg().url}|${cfg().libraryId}|${cfg().libraryMount}`;
+
+/**
+ * One shared fetch of the whole library; callers that come while it runs get the same one. Cached per
+ * source: a fetch still running when the settings change belongs to the old library, and callers after
+ * the change must not join it (#285). uncache('abs:items') and uncache('abs:') still clear it.
+ */
+function loadItems(from) {
+  const url = cfg().url;
+  return cached(`abs:items:${from}`, LIST_TTL, async () => {
+    try {
+      const lib = await libraryId();
+      // The whole library in one answer: on a big library on a slow disk Audiobookshelf needs well over
+      // the usual 20 s. Page views do not wait for it that long, see absItems (#285)
+      const d = await fetchJson(`${url}/api/libraries/${lib}/items?limit=0&minified=1`, { headers: headers() }, 60000);
+      // Only playable audiobooks count as owned: an item that is only an ebook (no audio files), or whose
+      // folder is gone (Audiobookshelf keeps it as "missing" until it is cleaned up), is not the audiobook.
+      // Fields an older Audiobookshelf does not send are not held against the item.
+      const playable = (i) => !i.isMissing && !i.isInvalid && (i.media?.numAudioFiles ?? i.media?.numTracks ?? 1) > 0;
+      const items = (d.results || []).filter(playable).map((i) => ({
+        id: i.id, path: i.path,
+        asin: i.media?.metadata?.asin || '',
+        key: norm(cleanTitle(i.media?.metadata?.title || '')),
+        author: norm(firstAuthor(i.media?.metadata?.authorName) || i.media?.metadata?.authors?.[0]?.name || authorFromPath(i.path)),
+      }));
+      // an answer for a library that is no longer configured does not replace the current one's
+      if (from === source()) { lastGood = { from, items }; failed = null; }
+      return items;
+    } catch (e) {
+      if (from === source()) failed = { from, at: Date.now(), error: e };
+      log('Audiobookshelf unreachable:', e.message);
+      throw e;
+    }
+  });
+}
+
+/**
+ * Playable items of the library. With a last good list nobody waits: it is returned at once and
+ * refreshed in the background. Without one, a page waits at most 20 s and then gets an empty list;
+ * `strict` callers (automatic requests, in the background) wait for the answer and throw if there is
+ * none – the library is unknown, not empty. `fresh` (linkInAbs after a scan, looking for the imported
+ * book) waits for a new list, up to 20 s, unless the last fetch failed less than a minute ago.
+ */
+export async function absItems({ strict = false, fresh = false } = {}) {
   if (!absEnabled()) return [];
-  return cached('abs:items', 60e3, async () => {
-    const lib = await libraryId();
-    const d = await fetchJson(`${cfg().url}/api/libraries/${lib}/items?limit=0&minified=1`, { headers: headers() });
-    // Only playable audiobooks count as owned: an item that is only an ebook (no audio files), or whose
-    // folder is gone (Audiobookshelf keeps it as "missing" until it is cleaned up), is not the audiobook.
-    // Fields an older Audiobookshelf does not send are not held against the item.
-    const playable = (i) => !i.isMissing && !i.isInvalid && (i.media?.numAudioFiles ?? i.media?.numTracks ?? 1) > 0;
-    return (d.results || []).filter(playable).map((i) => ({
-      id: i.id, path: i.path,
-      asin: i.media?.metadata?.asin || '',
-      key: norm(cleanTitle(i.media?.metadata?.title || '')),
-      author: norm(firstAuthor(i.media?.metadata?.authorName) || i.media?.metadata?.authors?.[0]?.name || authorFromPath(i.path)),
-    }));
-  }).catch((e) => { log('Audiobookshelf unreachable:', e.message); return []; });
+  const from = source();
+  const good = lastGood?.from === from ? lastGood.items : null;
+  const fallback = (e) => {
+    if (good) return good;
+    if (strict) throw e;
+    return [];
+  };
+  if (failed?.from === from && Date.now() - failed.at < LIST_TTL) return fallback(failed.error);
+  const load = loadItems(from);
+  load.catch(() => {}); // a background refresh: its failure is logged in loadItems
+  // only an explicit `fresh` waits while a good list exists: a page view never does, even right after
+  // someone cleared the cache (#285)
+  if (good && (strict || !fresh)) return good;
+  if (strict) return load.catch(fallback);
+  // the fetch goes on after the wait and fills the cache when it lands
+  let timer;
+  const wait = new Promise((r) => { timer = setTimeout(r, PAGE_WAIT, null); });
+  const items = await Promise.race([load.catch(() => null), wait]).finally(() => clearTimeout(timer));
+  return items ?? fallback();
 }
 
 /**
  * Asks Audiobookshelf to scan the library. Never throws: it runs right after an import, when the
  * files are already in the library. An Audiobookshelf that was restarting failed the whole import
  * ("fetch failed"), and retrying it downloaded the book again (#61).
+ * A plain scan, not a forced one: it finds the new folder and reads its metadata.json all the same,
+ * while a forced scan re-reads the metadata.json of every book in the library and so undoes the
+ * chapters, the Audible match and the edits made in Audiobookshelf since (#237).
  */
 export async function absScan() {
   try {
     const lib = await libraryId();
-    const r = await fetch(`${cfg().url}/api/libraries/${lib}/scan?force=1`, { method: 'POST', headers: headers(), signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`${cfg().url}/api/libraries/${lib}/scan`, { method: 'POST', headers: headers(), signal: AbortSignal.timeout(15000) });
     return r.ok;
   } catch (e) {
     log('Audiobookshelf scan failed:', e.message);

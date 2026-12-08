@@ -4,6 +4,7 @@ import http from 'node:http';
 import fss from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { flushLog } from './src/util.mjs';
 import { absEnabled, absLibraries, absStatus, absUsers } from './src/abs.mjs';
 import { browseGenre, categoryIndex, contentLanguage, discoverRow, discoverRows, genreNames, LIST_SORTS, listBy, REGIONS, searchAudible, SORTS } from './src/audible.mjs';
 import { can, endSessionsOf, login, logout, publicUser, sessionUser, setupRequired, ssoLogin } from './src/auth.mjs';
@@ -23,7 +24,7 @@ import { testNzbget } from './src/nzbget.mjs';
 import { follow, followsOf, importGoodreads, listOf, listSettings, personalRows, removeFromList, runWatchJobs, setLists, syncHardcover, unfollow } from './src/watch.mjs';
 import { testSab } from './src/sab.mjs';
 import { DEFAULT_PERMISSIONS, LIBRARY_DIR, loadState, save, state } from './src/store.mjs';
-import { cached, isHttps, log, logBuffer, logError, logWarn, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
+import { appUrl, cached, isHttps, log, logBuffer, logError, logWarn, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
 
 const VERSION = JSON.parse(fss.readFileSync(new URL('./package.json', import.meta.url))).version;
 const PORT = Number(process.env.PORT || 5057);
@@ -96,7 +97,7 @@ function applySettings(body) {
       };
     }
     if (g.tagRequester !== undefined) s.general.tagRequester = bool(g.tagRequester);
-    if (g.appUrl !== undefined) s.general.appUrl = trimUrl(g.appUrl);
+    if (g.appUrl !== undefined) s.general.appUrl = appUrl(g.appUrl);
     if (g.notifyLanguage !== undefined) s.general.notifyLanguage = g.notifyLanguage === 'de' ? 'de' : 'en';
     if (g.updateCheck !== undefined) s.general.updateCheck = bool(g.updateCheck);
     if (g.requireAuthor !== undefined) s.general.requireAuthor = bool(g.requireAuthor);
@@ -615,6 +616,7 @@ try {
 } catch (e) {
   // a data file that cannot be read: stop rather than start empty and overwrite it on the next save
   logError(e.message);
+  await flushLog();
   process.exit(1);
 }
 server.listen(PORT, () => {
@@ -638,6 +640,7 @@ async function shutdown(signal) {
   // each save.*() is queued behind the writes still running for that file; one that fails is logged
   // and must not keep the others from finishing
   await Promise.allSettled(Object.values(save).map((write) => write()));
+  await flushLog();
   process.exit(0);
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));

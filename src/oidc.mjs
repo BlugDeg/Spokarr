@@ -182,5 +182,9 @@ export async function testOidc(conf) {
   if (!conf.issuer) throw new UserError('oidc_incomplete');
   meta.delete(issuerKey(conf.issuer));
   const doc = await discovery(conf.issuer);
+  // a provider that only signs with algorithms Spokarr refuses (authentik without a signing key: HS256)
+  // passed the test, and then every sign-in failed with "could not be verified" (#243)
+  const algs = doc.id_token_signing_alg_values_supported;
+  if (Array.isArray(algs) && algs.length && !algs.some((a) => ALGS[a])) throw new UserError('oidc_bad_alg', { algs: algs.join(', ') });
   return { issuer: doc.issuer, pkce: (doc.code_challenge_methods_supported || ['S256']).includes('S256') };
 }

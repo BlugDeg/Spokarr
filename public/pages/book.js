@@ -33,11 +33,13 @@ async function refresh(asin) {
     if (location.hash !== '#/book/' + asin) return;
     const y = window.scrollY;
     const rel = document.getElementById('relSection');
-    const reopen = !!rel && !rel.hidden && relData && relAsin === asin;
+    // a release search still running keeps its section open too, or the redraw hid it for good (#272)
+    const reopen = !!rel && !rel.hidden && relAsin === asin && (relData || relLoading === relKey(asin));
     render(b);
     if (reopen) {
       document.getElementById('relSection').hidden = false;
-      renderReleases(document.getElementById('relBox'), relData, b);
+      if (relData) renderReleases(document.getElementById('relBox'), relData, b);
+      else showSearching(b);
     }
     window.scrollTo(0, y);
     if (isActive(b)) timer = setTimeout(() => refresh(asin), 5000);
@@ -69,6 +71,10 @@ function actionButtons(b) {
     } else {
       out.push(`<button class="btn btn-primary" disabled>${icon.clock}${esc(t('book.pendingBtn'))}</button>`);
     }
+  } else if (st === 'not_found' && req?.decidedBy && req.message?.code === 'not_released') {
+    // an approved pre-order waits for its release date: asking again is refused (409, #133), so the
+    // button would only ever answer "already requested"
+    out.push(`<button class="btn btn-primary" disabled>${icon.clock}${esc(t('book.preorderBtn'))}</button>`);
   } else if (can('request')) {
     out.push(`<button class="btn btn-primary" id="reqBtn">${icon.plus}${esc(t(st ? 'book.requestAgain' : 'book.request'))}</button>`);
   }
@@ -167,6 +173,8 @@ let relAsin = null;
 let relOrder = 'score';
 // a search term of one's own, for books the release names call differently than Audible ("" = Spokarr's own search)
 let relTerm = '';
+let relLoading = null; // asin and term of the release search still running
+const relKey = (asin) => asin + '\n' + relTerm;
 // Score is the default order the server returns; the rest is a plain local re-sort.
 const REL_ORDERS = {
   score: null,
@@ -199,20 +207,35 @@ function renderReleases(box, rels, b) {
   bindSearch(box, b);
   bindReleases(b);
 }
+// the search form stays usable while a search runs: another term replaces the running search
+function showSearching(b) {
+  const box = document.getElementById('relBox');
+  box.innerHTML = relSearch(b) + `<div class="rel">${spinner}<div class="name">${esc(t('rel.searching'))}</div></div>`;
+  bindSearch(box, b);
+}
 async function loadReleases(b) {
   const sec = document.getElementById('relSection');
-  const box = document.getElementById('relBox');
   if (relAsin !== b.asin) relTerm = '';
   relAsin = b.asin;
   sec.hidden = false;
-  box.innerHTML = relSearch(b) + `<div class="rel">${spinner}<div class="name">${esc(t('rel.searching'))}</div></div>`;
+  showSearching(b);
   sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  try {
-    renderReleases(box, await api(`/api/book/${b.asin}/releases${relTerm ? '?q=' + encodeURIComponent(relTerm) : ''}`), b);
-  } catch (e) {
-    box.innerHTML = relSearch(b) + `<div class="rel"><div></div><div class="name">${esc(errText(e))}</div></div>`;
+  const key = relKey(b.asin);
+  if (relLoading === key) return; // a second click while the search runs does not start another (#272)
+  relLoading = key;
+  relData = null;
+  let rels, err;
+  try { rels = await api(`/api/book/${b.asin}/releases${relTerm ? '?q=' + encodeURIComponent(relTerm) : ''}`); } catch (e) { err = e; }
+  if (relLoading !== key) return; // a search for another book or another term took over
+  relLoading = null;
+  // the page may have been redrawn (progress refresh) or left while it searched: write into the box
+  // shown now, and only while this book is still on screen (#272)
+  const box = document.getElementById('relBox');
+  if (location.hash !== '#/book/' + b.asin || !box) return;
+  if (err) {
+    box.innerHTML = relSearch(b) + `<div class="rel"><div></div><div class="name">${esc(errText(err))}</div></div>`;
     bindSearch(box, b);
-  }
+  } else renderReleases(box, rels, b);
 }
 function bindReleases(b) {
   document.querySelectorAll('#relBox [data-guid]').forEach((btn) => btn.addEventListener('click', () => busy(btn, async () => {

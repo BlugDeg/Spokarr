@@ -76,6 +76,7 @@ export async function testProwlarr(conf) {
   };
 }
 
+const PROWLARR_SEARCH_MS = 150e3;
 /** One search across all indexers in Prowlarr (usenet and torrent). */
 async function searchProwlarr(q) {
   const conf = state.settings.prowlarr;
@@ -84,11 +85,18 @@ async function searchProwlarr(q) {
   u.searchParams.set('type', 'search');
   u.searchParams.set('limit', '100');
   for (const c of String(conf.categories || '3030').split(',').map((x) => x.trim()).filter(Boolean)) u.searchParams.append('categories', c);
-  const list = await fetchJson(u, { headers: prowlarrHeaders(conf) }, 45000)
-    .catch((e) => { throw new UserError(e.status === 401 ? 'prowlarr_bad_key' : 'prowlarr_unreachable', { url: conf.url }); });
+  // Prowlarr answers only once every indexer has answered, timed out or used up its retries: one slow
+  // indexer took the whole answer past the 45 s Spokarr waited, and the results of all the others were
+  // lost with it as "not reachable" (#247). Wait longer than Prowlarr's own per-indexer limits, and say
+  // what it was.
+  const list = await fetchJson(u, { headers: prowlarrHeaders(conf) }, PROWLARR_SEARCH_MS)
+    .catch((e) => {
+      if (e?.name === 'TimeoutError') throw new UserError('prowlarr_timeout', { url: conf.url, s: PROWLARR_SEARCH_MS / 1000 });
+      throw new UserError(e.status === 401 ? 'prowlarr_bad_key' : 'prowlarr_unreachable', { url: conf.url });
+    });
   return (Array.isArray(list) ? list : []).map((r) => ({
     title: r.title || '',
-    guid: r.guid || r.downloadUrl || r.magnetUrl,
+    guid: prowlarrGuid(r),
     link: r.downloadUrl || r.magnetUrl || '',
     size: Number(r.size) || 0,
     cats: (r.categories || []).map((c) => c.id),
@@ -99,6 +107,18 @@ async function searchProwlarr(q) {
     // an indexer that does not report seeds sends null: unknown is not "no seeders" (#118)
     seeders: r.protocol === 'torrent' && r.seeders != null && r.seeders !== '' ? Number(r.seeders) || 0 : null,
   })).filter((r) => r.link);
+}
+
+/**
+ * The key a release is found again by (a hand-picked release is looked up in a new search). An item
+ * without <guid> gets a new random UUID from Prowlarr on every search, and its download links change too
+ * (the encrypted link= part), so such a pick could never be found again (#249). Then the indexer, the
+ * infohash (when the indexer sends one), the title and the size stand in.
+ */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function prowlarrGuid(r) {
+  if (r.guid && !UUID.test(r.guid)) return r.guid;
+  return `prowlarr:${r.indexerId}:${r.infoHash || ''}:${r.title || ''}:${Number(r.size) || 0}`;
 }
 
 // Words that mark the language of a release name, including the ISO 639-2 codes trackers put in tags
@@ -268,7 +288,13 @@ export async function findReleases(book, term = '') {
       for (const q of queries) {
         try {
           for (const r of await src.run(q)) if (!seen.has(r.guid)) seen.set(r.guid, r);
-        } catch (e) { errors.push(e); log('Search failed:', src.name, q, e.message); }
+        } catch (e) {
+          errors.push(e);
+          log('Search failed:', src.name, q, e.message);
+          // Prowlarr waits up to 150 s per query: two more after a timeout kept an approve or "View releases"
+          // waiting 7.5 minutes, long past a reverse proxy's 60 s. The other sources still run (#247)
+          if (e?.code === 'prowlarr_timeout') break;
+        }
       }
     }));
   };
@@ -287,7 +313,8 @@ export async function findReleases(book, term = '') {
     // Nothing usable with the subtitle: release names often leave it out, so search the title without
     // it as well, also with the author's surname in front
     const main = mainTitle(book.title);
-    if (main && !scored().some((r) => r.ok)) {
+    // (not after a Prowlarr timeout: another 150 s wait helps nobody, #247)
+    if (main && !errors.some((e) => e?.code === 'prowlarr_timeout') && !scored().some((r) => r.ok)) {
       const surname = norm(book.authors[0] || '').split(' ').pop();
       log('Searching without the subtitle:', main);
       await run([main, surname ? `${surname} ${main}` : '']);

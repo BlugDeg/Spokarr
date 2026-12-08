@@ -44,7 +44,7 @@ globalThis.fetch = async (u, o = {}) => {
 };
 const { loadState, state } = await import('../src/store.mjs');
 await loadState();
-const { requestWithRelease, poll } = await import('../src/requests.mjs');
+const { requestWithRelease, poll, linking } = await import('../src/requests.mjs');
 const admin = { id: 'u1', username: 'admin', role: 'admin', permissions: {} };
 state.users.push(admin);
 const book = { asin: 'B000000001', title: 'Gone Book', subtitle: '', authors: ['Some Author'], narrators: [], series: [], minutes: 0, language: 'english', release: '2010-01-01', abridged: false, genres: [] };
@@ -54,11 +54,11 @@ test('a re-download is linked once Audiobookshelf has scanned it', async () => {
   const req = state.requests[0];
   await requestWithRelease(admin, book.asin, 'g1'); // a manager picks a release to replace a bad copy
   assert.equal(req.status, 'downloading');
-  await poll(); // imported; Audiobookshelf has not scanned the new folder yet
+  await poll(); await linking(); // imported; Audiobookshelf has not scanned the new folder yet
   assert.equal(req.message?.code, 'not_scanned_yet');
   assert.notEqual(req.absId, 'li_old', 'still points at the old item');
   absItems = [{ id: 'li_new', path: req.path, media: { metadata: { title: 'Gone Book', authorName: 'Some Author', asin: '' } } }];
-  await poll(); // the next look at Audiobookshelf finds it
+  await poll(); await linking(); // the next look at Audiobookshelf finds it
   assert.equal(req.absId, 'li_new');
   assert.ok(absCalls.some((c) => c.includes('li_new')), 'the new item was matched and tagged');
 });

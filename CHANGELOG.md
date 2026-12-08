@@ -3,6 +3,66 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.5] – 2026-12-08
+
+28 fixes by @mattmattox, each with its own issue and test, checked against real Audiobookshelf,
+qBittorrent and SABnzbd containers.
+
+### Fixed
+
+Audiobookshelf
+- A slow or restarting Audiobookshelf no longer counts as an empty library: the last good list is kept,
+  so follows and reading lists do not request owned books again, and book pages do not wait for it
+  (#285, #286).
+- After an import Spokarr asks for a plain scan, not a forced one. The forced scan re-read every book's
+  metadata.json and undid chapters, Audible matches and edits made in Audiobookshelf (#237, #238).
+- Linking an imported book runs in the background, so one finished download no longer holds up the
+  progress of all others; `requests.json` is only written when something changed, not every 15 s
+  (#287, #288, #289).
+- A restart during the Audiobookshelf match no longer leaves "not scanned yet" for good (#291, #292).
+
+Download clients
+- *Retry* after a failed import imports the finished download from the client instead of adding it again,
+  which qBittorrent refused ("not found in download client") (#239, #240).
+- qBittorrent: Spokarr's torrents get no stop condition, so "Torrent stop condition" no longer leaves
+  them paused for good (#241, #242).
+- SABnzbd: finished downloads are found with "Archive all completed jobs", an encrypted RAR is reported
+  instead of staying paused, a paused queue shows as paused (#251, #252, #253, #254); a wrong API key and
+  the hostname check are reported as such (#255, #256).
+- Transmission: labels with a comma (#264, #265), a clear message for the host whitelist and the web-UI
+  address accepted as URL (#261, #262, #263); Transmission and Deluge show a tracker's refusal
+  (#259, #260).
+- An unreachable download client costs one timeout per poll, not one per download (#283, #284).
+
+Search
+- Prowlarr: Spokarr waits for slow indexers instead of failing every search as "not reachable", and says
+  "took too long" when it was that (#247, #248); releases without a `<guid>` get a stable key
+  (#249, #250).
+
+Pre-orders
+- "Not released" is kept when the download client is down (#229, #230); "not found" is notified after
+  the release-day search (#233, #234); no *Request again* on an approved pre-order (#235, #236).
+
+Sign-in
+- SSO: *Test* works for a provider that only signs with HS256 (#243, #244); no automatic SSO launch
+  right after signing out (#245, #246).
+- The Spokarr address is stored without a "#/" part, which identity providers refused in the
+  redirect URI (#268, #269).
+
+Interface
+- Book page: *View releases* stays open while the search runs (#272, #279).
+- Requests page: no needless redraws, focus and busy buttons are kept (#275, #280).
+- Dialogs: keyboard focus and Escape, and they fit a phone in German (#273, #278, #281).
+- After signing out, no dialog or menu of the ended session covers the login; the *More* menu works with
+  the keyboard; a page that was left no longer replaces the one shown now (#274, #276, #277, #290, #282).
+
+Other
+- A leftover `.tmp` file from an interrupted save (after a PUID/PGID change) no longer blocks every save
+  and sign-in (#266, #267).
+- The log file is written completely before Spokarr exits (#270, #271).
+- ntfy: a server URL that includes the topic is accepted (#257, #258).
+- Discover: the first retry of a failed row comes after a minute, not at once (#231, #232).
+
 ## [0.14.4] – 2026-12-08
 
 ### Added

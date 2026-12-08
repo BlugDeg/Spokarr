@@ -199,6 +199,9 @@ img { display: block; }
   }
   .bottomnav a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--dim); padding: 4px 0; cursor: pointer; }
   .bottomnav a.active { color: #a5b4fc; }
+  /* the open More sheet ends above the bottom nav: a second tap on More closes it, it never lands on "Sign out" (#290) */
+  body:has(> .sheet-back) .bottomnav { z-index: 61; }
+  .sheet-back .sheet { padding-bottom: calc(18px + 60px + var(--safe-b)); }
   .scroller { grid-auto-columns: 132px; gap: 12px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; scroll-padding-left: 16px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 12px; }
   .card .overlay { display: none; }
@@ -367,8 +370,11 @@ code { background: var(--panel-2); padding: 2px 6px; border-radius: 6px; font-si
 .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .modal-head h3 { margin: 0; font-size: 18px; }
 .modal-user { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+/* Long labels (German at 375 px) wrap to a second line instead of sticking out of the dialog (#278) */
+.modal-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 8px; }
 .modal-actions.spread { justify-content: space-between; }
+/* the main action stays on the right when it wraps to a line of its own */
+.modal-actions.spread > :last-child:not(:first-child) { margin-left: auto; }
 .sheet-back { place-items: end stretch; padding: 0; }
 .sheet { background: var(--panel); border-radius: 20px 20px 0 0; border-top: 1px solid var(--line); padding: 18px 16px calc(18px + var(--safe-b)); display: flex; flex-direction: column; gap: 4px; }
 .sheet-user { display: flex; align-items: center; gap: 12px; padding: 4px 8px 14px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }

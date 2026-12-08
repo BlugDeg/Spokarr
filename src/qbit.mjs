@@ -74,6 +74,10 @@ export async function sendToQbit(reqId, rel) {
   // paused one is never reported as stalled (qBittorrent 4.x reads "paused", 5.x "stopped")
   form.set('paused', 'false');
   form.set('stopped', 'false');
+  // and not stopped again once its files are checked or its metadata is in ("Torrent stop condition" in
+  // qBittorrent's options): it would wait as "Paused" for good, and a paused download never counts as
+  // stalled (#241). Versions without that option do not read the field.
+  form.set('stopCondition', 'None');
   if (conf.category) form.set('category', conf.category);
   form.set('tags', tag);
   // Give the torrent its own folder even when qBittorrent's default is "Don't create subfolder": then the

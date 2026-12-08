@@ -1,13 +1,18 @@
 // Transmission download client (torrents), RPC protocol (Transmission 2.80+, labels from 3.0)
 import { state } from './store.mjs';
-import { trimUrl, UserError } from './util.mjs';
+import { logWarn, trimUrl, UserError } from './util.mjs';
 
 export const transmissionEnabled = (conf = state.settings.transmission) => !!conf && conf.enabled === true && !!conf.url;
 
-/** "http://host:9091" → ".../transmission/rpc"; a full RPC address (custom rpc-url) is kept as it is. */
+/**
+ * "http://host:9091" → ".../transmission/rpc"; a full RPC address (custom rpc-url) is kept as it is.
+ * The address of Transmission's web UI (".../transmission/web/", where "/" redirects to) and a
+ * "/transmission" base as other apps ask for it lead to the same RPC address: both ended in 404/405 (#262).
+ */
 export const rpcUrl = (url) => {
-  const u = trimUrl(url);
-  return /\/rpc$/.test(u) ? u : `${u}/transmission/rpc`;
+  const u = trimUrl(String(url || '').replace(/#.*$/, ''));
+  if (/\/rpc$/.test(u)) return u;
+  return `${u.replace(/\/transmission(\/web)?$/, '')}/transmission/rpc`;
 };
 
 // Transmission's CSRF protection: every answer 409 carries the session id to send along
@@ -31,6 +36,9 @@ export async function transmission(method, args = {}, conf = state.settings.tran
   }
   if (r.status === 401) throw new UserError('transmission_bad_login');
   if (r.status === 403) throw new UserError('transmission_forbidden');
+  // Host whitelist (on by default while authentication is off): the name Spokarr calls Transmission by,
+  // e.g. the Docker service name, is not listed – this was only "error (421)" (#261)
+  if (r.status === 421) throw new UserError('transmission_host_whitelist', { host: new URL(url).hostname });
   if (!r.ok) throw new UserError('transmission_error', { status: r.status });
   const d = await r.json().catch(() => null);
   if (!d) throw new UserError('transmission_error', { status: r.status });
@@ -75,6 +83,9 @@ export async function torrentSource(link) {
   return { filename: link };
 }
 
+/** A label Transmission takes: no commas (it refuses those) and not empty. */
+export const transmissionLabel = (s) => String(s || '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+
 /** Adds the torrent and returns its info hash, which identifies it from then on. */
 export async function sendToTransmission(reqId, rel) {
   const conf = state.settings.transmission;
@@ -83,8 +94,14 @@ export async function sendToTransmission(reqId, rel) {
   const out = await transmission('torrent-add', args);
   const t = out['torrent-added'] || out['torrent-duplicate'];
   if (!t?.hashString) throw new UserError('transmission_rejected', { message: 'no torrent' });
-  // Label for overview in the Transmission UI (3.0+); older versions simply do not know labels
-  if (conf.label) await transmission('torrent-set', { ids: [t.hashString], labels: [conf.label] }).catch(() => {});
+  // Label for overview in the Transmission UI (3.0+); older versions simply do not know labels.
+  // Transmission refuses a label with a comma ("labels cannot contain comma (,) character") and the
+  // torrent then had none, without a word (#264)
+  const label = transmissionLabel(conf.label);
+  if (label) {
+    await transmission('torrent-set', { ids: [t.hashString], labels: [label] })
+      .catch((e) => logWarn('Transmission label not set:', e.params?.message || e.message));
+  }
   return t.hashString;
 }
 
@@ -115,6 +132,9 @@ export async function transmissionStatus(hash) {
     eta: t.eta > 0 && t.eta < 8640000 ? fmtEta(t.eta) : '',
     paused: t.status === 0,
     queued: t.status === 3 || t.status === 1,
+    // error 2: the tracker refused the torrent ("Unregistered torrent" on a private tracker). It sat at
+    // 0 % without a word until the stall alert hours later; show what the tracker said (#259)
+    ...(t.error === 2 && t.errorString ? { message: t.errorString } : {}),
   };
 }
 

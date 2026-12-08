@@ -37,6 +37,13 @@ function record(level, args) {
     }).catch(() => {});
   }
 }
+/**
+ * Waits until every queued log line is in the log file. process.exit() does not wait for them: the reason
+ * a start was refused and the lines of a shutdown (saves that failed) reached only the console (#270).
+ */
+export async function flushLog() {
+  for (let c; c !== logChain;) { c = logChain; await c; }
+}
 export const log = (...a) => record(null, a);
 export const logWarn = (...a) => record('warn', a);
 export const logError = (...a) => record('error', a);
@@ -134,6 +141,19 @@ export const decodeXml = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]
   .trim();
 export const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
 /**
+ * Spokarr's own address, as links and the SSO callback are built from it. The pages use "#/" routes, so
+ * the address bar shows "https://host/#/…" – pasted like that, the "#" part went into every link and into
+ * the SSO redirect_uri, which identity providers refuse (#268). Only scheme, host and path are kept.
+ */
+export const appUrl = (u) => {
+  const s = String(u || '').trim();
+  try {
+    const x = new URL(s);
+    if (x.protocol === 'http:' || x.protocol === 'https:') return trimUrl(x.origin + x.pathname);
+  } catch { /* not a full address: kept as it was typed */ }
+  return trimUrl(s);
+};
+/**
  * Cut a name to at most `max` bytes in UTF-8, at a character boundary. File systems limit a name to
  * 255 bytes, not characters: 100 Japanese characters are already 300 bytes (#49).
  */
@@ -189,6 +209,8 @@ export async function cached(key, ttlMs, fn) {
   pending.set(key, p);
   return p;
 }
+/** Whether `key` holds an entry that has not expired. */
+export const isCached = (key) => (cacheMap.get(key)?.until || 0) > Date.now();
 export const uncache = (prefix) => { for (const k of cacheMap.keys()) if (k.startsWith(prefix)) cacheMap.delete(k); };
 export const randomId = (bytes = 6) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 

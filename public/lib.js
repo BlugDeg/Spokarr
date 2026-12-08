@@ -148,7 +148,8 @@ export function confirmDialog(text) {
       const v = e.target.closest('[data-v]')?.dataset.v;
       if (v !== undefined || e.target === d) { d.remove(); resolve(v === '1'); }
     });
-    document.body.append(d);
+    // Cancel gets the focus, so a second Enter does not answer yes, or open a second dialog (#273)
+    openDialog(d, d.querySelector('[data-v="0"]'), () => { d.remove(); resolve(false); });
   });
 }
 
@@ -158,8 +159,32 @@ export function modal(title, bodyHtml) {
   d.className = 'modal-back';
   d.innerHTML = `<div class="modal"><div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close>${icon.x}</button></div>${bodyHtml}</div>`;
   d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.remove(); });
-  document.body.append(d);
+  openDialog(d, d.querySelector(FIELD) || d.querySelector('button'), () => d.remove());
   return d;
+}
+
+const FIELD = 'input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
+const openDialogs = [];
+
+// Shows a dialog for keyboard users too: the focus moves into it (it stayed on the button behind, where
+// Enter opened the same dialog again), Escape closes the top one, and on close the focus goes back (#273).
+// Callers close a dialog with d.remove(), so that is where the clean-up hooks in.
+function openDialog(d, first, close) {
+  const before = document.activeElement;
+  const onKey = (e) => { if (e.key === 'Escape' && openDialogs.at(-1) === d) { e.preventDefault(); close(); } };
+  const remove = d.remove.bind(d);
+  d.remove = () => {
+    remove();
+    const i = openDialogs.indexOf(d);
+    if (i < 0) return;
+    openDialogs.splice(i, 1);
+    document.removeEventListener('keydown', onKey);
+    if (before?.isConnected) before.focus?.();
+  };
+  openDialogs.push(d);
+  document.addEventListener('keydown', onKey);
+  document.body.append(d);
+  first?.focus();
 }
 
 /** Copy to the clipboard – also over plain http in the LAN, where navigator.clipboard is missing. */

@@ -26,13 +26,13 @@ globalThis.fetch = async (u) => {
 const book = (t) => ({ asin: `B00000000${t}`, title: `Book ${t}`, authors: ['Ann Author'], narrators: [], series: [], genres: [], manual: true });
 const unlinked = (id, t) => ({ id, asin: book(t).asin, book: book(t), status: 'available', path: path.join(library, 'Ann Author', `Book ${t}`),
   message: { code: 'not_scanned_yet' }, updatedAt: new Date().toISOString(), requestedBy: 'u' });
-const { poll } = await import('../src/requests.mjs');
+const { poll, linking } = await import('../src/requests.mjs');
 
 async function run() {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     let done = false;
-    const p = poll().finally(() => { done = true; });
+    const p = poll().then(linking).finally(() => { done = true; });
     while (!done) { await new Promise((r) => setImmediate(r)); mock.timers.tick(5000); }
     await p;
   } finally { mock.timers.reset(); }
