@@ -213,7 +213,7 @@ async function searchAndStart(req, guid) {
     return;
   }
   if (chaptarrEnabled() && !guid) return handToChaptarr(req);
-  const releases = await findReleases(req.book);
+  const releases = await findReleases(req.book, req.searchTerm);
   const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok);
   const running = req.status === 'downloading' && req.download;
   // "Search again" on a stalled download has to try another release: sending the one that stalled again
@@ -396,12 +396,15 @@ export async function approveRequest(admin, id, guid) {
   return req;
 }
 /** Hand-picked release for a book that has no request yet (admins / request managers). */
-export async function requestWithRelease(user, asin, guid) {
+export async function requestWithRelease(user, asin, guid, term = '') {
   let req = state.requests.find((r) => r.asin === asin);
   if (!req) {
     req = { id: randomId(5), asin, createdAt: new Date().toISOString(), book: await bookFor(asin), requestedBy: user.id };
     state.requests.unshift(req);
   }
+  // picked from a search with a term of its own: the release is only found again with that term
+  if (term) req.searchTerm = term;
+  else delete req.searchTerm;
   return approveRequest(user, req.id, guid);
 }
 export async function declineRequest(admin, id) {

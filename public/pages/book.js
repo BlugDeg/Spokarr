@@ -165,6 +165,8 @@ function render(b) {
 let relData = null;
 let relAsin = null;
 let relOrder = 'score';
+// a search term of one's own, for books the release names call differently than Audible ("" = Spokarr's own search)
+let relTerm = '';
 // Score is the default order the server returns; the rest is a plain local re-sort.
 const REL_ORDERS = {
   score: null,
@@ -175,33 +177,47 @@ const REL_ORDERS = {
   indexer: (a, b) => String(a.indexer || '').localeCompare(String(b.indexer || ''), 'de'),
 };
 
+const relSearch = (b) => `<form class="sortbar rel-search" data-rel-search><label class="field"><span>${esc(t('rel.term'))}</span>`
+  + `<input type="search" name="q" value="${esc(relTerm)}" placeholder="${esc(b.title)}" autocomplete="off"></label>`
+  + `<button class="btn btn-ghost" type="submit">${esc(t('rel.searchBtn'))}</button></form>`;
+function bindSearch(box, b) {
+  box.querySelector('[data-rel-search]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    relTerm = e.target.q.value.trim();
+    loadReleases(b);
+  });
+}
 function renderReleases(box, rels, b) {
   relData = rels;
   relAsin = b.asin;
   const sorted = REL_ORDERS[relOrder] ? [...rels].sort(REL_ORDERS[relOrder]) : rels;
-  box.innerHTML = sorted.length
+  box.innerHTML = relSearch(b) + (sorted.length
     ? `<div class="sortbar"><label class="field"><span>${esc(t('discover.sort'))}</span><select data-rel-order>${['score', 'size', 'new', 'seeders', 'indexer'].map((k) => `<option value="${k}" ${k === relOrder ? 'selected' : ''}>${esc(t('rel.order.' + k))}</option>`).join('')}</select></label></div>`
       + releaseRows(sorted, t('rel.download'))
-    : `<div class="rel"><div></div><div class="name">${esc(t('rel.none'))}</div></div>`;
+    : `<div class="rel"><div></div><div class="name">${esc(t(relTerm ? 'rel.noneTerm' : 'rel.none'))}</div></div>`);
   box.querySelector('[data-rel-order]')?.addEventListener('change', (e) => { relOrder = e.target.value; renderReleases(box, rels, b); });
+  bindSearch(box, b);
   bindReleases(b);
 }
 async function loadReleases(b) {
   const sec = document.getElementById('relSection');
   const box = document.getElementById('relBox');
+  if (relAsin !== b.asin) relTerm = '';
+  relAsin = b.asin;
   sec.hidden = false;
-  box.innerHTML = `<div class="rel">${spinner}<div class="name">${esc(t('rel.searching'))}</div></div>`;
+  box.innerHTML = relSearch(b) + `<div class="rel">${spinner}<div class="name">${esc(t('rel.searching'))}</div></div>`;
   sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   try {
-    renderReleases(box, await api(`/api/book/${b.asin}/releases`), b);
+    renderReleases(box, await api(`/api/book/${b.asin}/releases${relTerm ? '?q=' + encodeURIComponent(relTerm) : ''}`), b);
   } catch (e) {
-    box.innerHTML = `<div class="rel"><div></div><div class="name">${esc(errText(e))}</div></div>`;
+    box.innerHTML = relSearch(b) + `<div class="rel"><div></div><div class="name">${esc(errText(e))}</div></div>`;
+    bindSearch(box, b);
   }
 }
 function bindReleases(b) {
   document.querySelectorAll('#relBox [data-guid]').forEach((btn) => btn.addEventListener('click', () => busy(btn, async () => {
     try {
-      await post(`/api/book/${b.asin}/download`, { guid: btn.dataset.guid });
+      await post(`/api/book/${b.asin}/download`, { guid: btn.dataset.guid, q: relTerm });
       toast(t('toast.started'), 'ok');
       refresh(b.asin);
     } catch (e) { toast(errText(e), 'err'); }

@@ -134,14 +134,37 @@ const plain = (s) => LATIN_FOLD(String(s || '').normalize('NFKD').replace(/[\u03
 // "Handmaid's" and "Handmaids" are the same word: release names mostly drop the apostrophe
 const noApos = (t) => String(t || '').replace(/(\w)['’`ʼ](\w)/g, '$1$2');
 
+/**
+ * The title without what follows its colon ("Handbuch für den genügsamen Zauberer: Überleben im
+ * mittelalterlichen England"). Release names often leave that part out. Only when what is left is
+ * distinctive on its own: "Folge 240: und die schwarze Rose" must not shrink to "Folge 240".
+ */
+export function mainTitle(title) {
+  const t = cleanTitle(title);
+  const i = t.indexOf(':');
+  if (i < 0) return null;
+  const main = t.slice(0, i).trim();
+  const distinct = norm(main).split(' ').filter((w) => w.length > 1 && !STOPWORDS.has(w) && !/^\d+$/.test(w));
+  return distinct.length >= 3 ? main : null;
+}
+
+// Share of the title's words that the release name contains
+function titleHit(title, words) {
+  const titleWords = norm(noApos(title)).split(' ').filter((w) => w.length > 1);
+  // "Kürk" is "kuerk" after the German transliteration, but most release names write "Kurk"
+  const plainWords = plain(noApos(title)).split(' ').filter((w) => w.length > 1);
+  const alt = plainWords.length === titleWords.length ? plainWords : titleWords;
+  return titleWords.filter((w, i) => words.has(w) || words.has(alt[i])).length / Math.max(1, titleWords.length);
+}
+
 export function scoreRelease(book, rel) {
   const n = norm(noApos(rel.title));
   const words = new Set(n.split(' '));
-  const titleWords = norm(noApos(cleanTitle(book.title))).split(' ').filter((w) => w.length > 1);
-  // "Kürk" is "kuerk" after the German transliteration, but most release names write "Kurk"
-  const plainWords = plain(noApos(cleanTitle(book.title))).split(' ').filter((w) => w.length > 1);
-  const alt = plainWords.length === titleWords.length ? plainWords : titleWords;
-  const hit = titleWords.filter((w, i) => words.has(w) || words.has(alt[i])).length / Math.max(1, titleWords.length);
+  let hit = titleHit(cleanTitle(book.title), words);
+  // A release named without the part after the colon: it only counts together with the author (below)
+  const main = hit < 0.75 ? mainTitle(book.title) : null;
+  const mainOnly = !!main && titleHit(main, words) >= 0.75;
+  if (mainOnly) hit = titleHit(main, words);
   const minus = [];
   const plus = [];
   let s = Math.round(hit * 60);
@@ -170,8 +193,8 @@ export function scoreRelease(book, rel) {
   if (authorHit) { s += 5; plus.push('author'); }
   // A short title ("The Knot", "Momo") is contained in many other names ("Untying the Knot"), so the
   // title alone proves nothing there: the author has to be named too. Optional for every title.
-  const shortTitle = titleWords.filter((w) => !STOPWORDS.has(w)).length <= 2;
-  const authorMissing = authWords.length > 0 && !authorHit && (shortTitle || state.settings.general.requireAuthor === true);
+  const shortTitle = norm(noApos(cleanTitle(book.title))).split(' ').filter((w) => w.length > 1 && !STOPWORDS.has(w)).length <= 2;
+  const authorMissing = authWords.length > 0 && !authorHit && (shortTitle || mainOnly || state.settings.general.requireAuthor === true);
   if (authorMissing) { s -= 20; minus.push('author_missing'); }
 
   // Language: bonus when the release names the book's language, penalty when it names another one
@@ -225,35 +248,53 @@ export function scoreRelease(book, rel) {
   return { score: s, ok: hit >= 0.75 && s >= 50 && !minus.includes('wrong_language') && !minus.includes('wrong_volume') && !minus.includes('no_seeders') && !narratorMissing && !authorMissing, minus, plus };
 }
 
-export async function findReleases(book) {
+/**
+ * Searches all indexers. `term` is a search term a person typed under "View releases"; it is kept with
+ * the request, so that "Retry" and "Search again" find the release picked from it as well.
+ */
+export async function findReleases(book, term = '') {
   const indexers = (state.settings.indexers || []).filter((i) => i.enabled && i.url && i.apiKey);
   const useProwlarr = prowlarrEnabled();
   if (!indexers.length && !useProwlarr) throw new UserError('indexer_not_configured');
-  const base = cleanTitle(book.title);
-  // A wanted narrator also goes into the search – indexers often name the reader of older editions
-  const withNarrator = book.requireNarrator && book.narrators[0] ? [`${base} ${book.narrators[0]}`] : [];
-  const queries = [...new Set([base, GERMAN_TRANSLIT(base), ...withNarrator])].filter(Boolean);
-  const seen = new Map();
-  const errors = [];
   const sources = [
     ...indexers.map((ix) => ({ name: ix.name, run: (q) => search(ix, q) })),
     ...(useProwlarr ? [{ name: 'Prowlarr', run: searchProwlarr }] : []),
   ];
-  await Promise.all(sources.map(async (src) => {
-    for (const q of queries) {
-      try {
-        for (const r of await src.run(q)) if (!seen.has(r.guid)) seen.set(r.guid, r);
-      } catch (e) { errors.push(e); log('Search failed:', src.name, q, e.message); }
+  const seen = new Map();
+  const errors = [];
+  const run = async (list) => {
+    const queries = [...new Set(list.flatMap((q) => [q, GERMAN_TRANSLIT(q)]).map((q) => String(q || '').trim()))].filter(Boolean);
+    await Promise.all(sources.map(async (src) => {
+      for (const q of queries) {
+        try {
+          for (const r of await src.run(q)) if (!seen.has(r.guid)) seen.set(r.guid, r);
+        } catch (e) { errors.push(e); log('Search failed:', src.name, q, e.message); }
+      }
+    }));
+  };
+  const scored = () => [...seen.values()].map((r) => {
+    const sc = scoreRelease(book, r);
+    // a release is only usable if a download client for its protocol is set up
+    if (!clientFor(r.protocol)) { sc.minus.push('no_client'); sc.ok = false; }
+    return { ...r, ...sc };
+  });
+  const base = cleanTitle(book.title);
+  // A wanted narrator also goes into the search – indexers often name the reader of older editions
+  const withNarrator = book.requireNarrator && book.narrators[0] ? [`${base} ${book.narrators[0]}`] : [];
+  if (term) await run([term]);
+  else {
+    await run([base, ...withNarrator]);
+    // Nothing usable with the subtitle: release names often leave it out, so search the title without
+    // it as well, also with the author's surname in front
+    const main = mainTitle(book.title);
+    if (main && !scored().some((r) => r.ok)) {
+      const surname = norm(book.authors[0] || '').split(' ').pop();
+      log('Searching without the subtitle:', main);
+      await run([main, surname ? `${surname} ${main}` : '']);
     }
-  }));
+  }
   if (!seen.size && errors.length) throw errors[0];
-  return [...seen.values()]
-    .map((r) => {
-      const sc = scoreRelease(book, r);
-      // a release is only usable if a download client for its protocol is set up
-      if (!clientFor(r.protocol)) { sc.minus.push('no_client'); sc.ok = false; }
-      return { ...r, ...sc };
-    })
+  return scored()
     // usable releases first: the list is cut to 40, and releases that can't be downloaded (no client for
     // their protocol, wrong language …) must not push a usable one out of it
     .sort((a, b) => b.ok - a.ok || b.score - a.score || (b.seeders ?? 0) - (a.seeders ?? 0))

@@ -3,6 +3,22 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.4] – 2026-12-08
+
+### Added
+- **Search term of one's own** under *View releases*: when the release names call a book differently
+  than Audible, search with any term and download a release from that list. The term is kept with the
+  request, so *Retry* and *Search again* find the picked release again.
+
+### Fixed
+- Books with a subtitle in their Audible title ("Handbuch für den genügsamen Zauberer: Überleben im
+  mittelalterlichen England") were not found: release names mostly leave the subtitle out. When the full
+  title finds nothing usable, Spokarr now also searches the title without the subtitle, and with the
+  author's surname in front. Such a release only counts when it names the author. Titles whose first part
+  says nothing on its own ("Folge 240: und die schwarze Rose") keep their subtitle.
+- The hint under *Indexer → Categories* mentions that some indexers file audiobooks in a category of their
+  own (Treasure Maps: 3050), which has to be added.
+
 ## [0.14.3] – 2026-12-02
 
 Twelve more fixes by @mattmattox, seven of them reworked after review (see the pull requests for the

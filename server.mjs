@@ -404,13 +404,15 @@ route('GET', /^\/api\/book\/([A-Z0-9]{10})$/, USER, async ({ m, user }) => {
   const visible = r && (can(user, 'manageRequests') || r.requestedBy === user.id);
   return { ...book, request: visible ? publicRequest(r) : (r ? { status: r.status } : null) };
 });
-route('GET', /^\/api\/book\/([A-Z0-9]{10})\/releases$/, MANAGER, async ({ m }) => {
-  const rel = await findReleases(await bookFor(m[1]));
+// A search term of one's own ("q"): for books whose Audible title the release names don't use
+const searchTerm = (q) => String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+route('GET', /^\/api\/book\/([A-Z0-9]{10})\/releases$/, MANAGER, async ({ m, url }) => {
+  const rel = await findReleases(await bookFor(m[1]), searchTerm(url.searchParams.get('q')));
   return rel.map(({ link, ...r }) => r);
 });
 route('POST', /^\/api\/book\/([A-Z0-9]{10})\/download$/, MANAGER, async ({ m, user, body }) => {
   if (!body.guid) throw new UserError('invalid_request');
-  return publicRequest(await requestWithRelease(user, m[1], body.guid));
+  return publicRequest(await requestWithRelease(user, m[1], body.guid, searchTerm(body.q)));
 });
 
 // ---------- Requests ----------
