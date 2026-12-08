@@ -3,6 +3,23 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] – 2026-12-08
+
+### Changed
+- **A tidier look**, same colours, same layout:
+  - Spokarr brings its own typeface, Plus Jakarta Sans, and serves it itself – nothing is loaded from a
+    font service. Until now everybody saw their system font.
+  - The sidebar is larger and bolder; the open page is marked more quietly, administration has its own
+    heading, and those who approve requests see how many are waiting next to *Requests* (on a phone in
+    the bottom bar).
+  - Book covers stand on their own, with title, author and length below; the state is a small chip
+    with a coloured dot.
+  - Requests: smaller cover, state chip, and the download progress as a thin line along the bottom.
+  - Settings: the tabs are a row of pills, fields have one height, and on a wide screen the label stands
+    to the left of its field. *About* opens with the version and whether it is up to date.
+  - Details: figures of equal width, a short fade when the page changes (off with "reduce motion"),
+    one focus ring everywhere, thin scrollbars, a clearer empty state.
+
 ## [0.15.0] – 2026-12-08
 
 ### Added

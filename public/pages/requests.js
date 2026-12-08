@@ -51,6 +51,7 @@ export async function pageRequests(quiet = false, poll = false) {
     return;
   }
   if (location.hash !== '#/requests') return;
+  if (manager) globalThis.dispatchEvent?.(new CustomEvent('spokarr:pending', { detail: list.filter(FILTERS.pending).length }));
   const keys = manager ? Object.keys(FILTERS) : ['all', 'pending', 'active', 'available', 'problems'];
   const count = (k) => list.filter(FILTERS[k]).length;
   const shown = list.filter(FILTERS[filter]).sort(ORDERS[order] || ORDERS.new);
@@ -127,7 +128,6 @@ function item(r, manager) {
       <div class="req-main">
         <a href="#/book/${r.asin}" class="t">${esc(r.book.title)}</a>
         <div class="a">${esc(r.book.authors.join(', '))}${r.book.narrators.length ? ' · ' + esc(t('book.narratedBy')) + ' ' + esc(r.book.narrators.join(', ')) : ''}</div>
-        ${r.status === 'downloading' ? `<div class="progress"><i style="width:${Math.max(2, r.progress)}%"></i></div>` : ''}
         <div class="m">
           ${r.requestedBy ? `<span class="who">${avatar(r.requestedBy.username, 'xs')}${esc(r.requestedBy.username)}</span>` : ''}
           <span>${esc(t('req.requested', { t: since(r.createdAt) }))}</span>
@@ -141,5 +141,6 @@ function item(r, manager) {
         ${r.stalled ? `<span class="badge b-stalled">${icon.warn}${esc(t('status.stalled'))}</span>` : badge({ state: r.status, progress: r.progress })}
         <div class="side-actions">${actions.join('')}</div>
       </div>
+      ${r.status === 'downloading' ? `<div class="progress"><i style="width:${Math.max(2, r.progress)}%"></i></div>` : ''}
     </div>`;
 }

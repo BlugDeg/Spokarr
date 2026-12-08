@@ -5,7 +5,7 @@ const dict = {
   en: {
     'nav.discover': 'Discover', 'nav.search': 'Search', 'nav.requests': 'Requests', 'nav.users': 'Users',
     'nav.settings': 'Settings', 'nav.listen': 'Listen', 'nav.audiobookshelf': 'Audiobookshelf', 'nav.more': 'More',
-    'nav.signOut': 'Sign out',
+    'nav.signOut': 'Sign out', 'nav.admin': 'Administration',
 
     'login.title': 'Sign in', 'login.subtitle': 'Use your Audiobookshelf account.',
     'login.sso': 'Sign in with {label}', 'login.or': 'or with your Audiobookshelf password', 'login.withPassword': 'Sign in with password instead',
@@ -133,7 +133,7 @@ const dict = {
     'update.available': 'Update available: v{version}',
     'settings.updateCheck': 'Check for updates', 'settings.updateCheckHint': 'Twice a day Spokarr asks GitHub for the latest release (nothing about your installation is sent). Admins then see a note at the bottom left.',
     'settings.upToDate': 'up to date', 'settings.createdBy': 'Created by', 'settings.aiLabel': 'AI', 'settings.aiText': 'Spokarr was built with the help of an AI coding assistant (Claude by Anthropic).',
-    'settings.releases': 'Releases', 'settings.releasesLink': 'All versions and changes', 'settings.icons': 'Service icons',
+    'settings.releases': 'Releases', 'settings.releasesLink': 'All versions and changes', 'settings.icons': 'Service icons', 'settings.font': 'Font',
     'invite.create': 'Invite', 'invite.title': 'Invite links', 'invite.noNote': 'Invite link', 'invite.validUntil': 'Valid until {date}', 'invite.closed': 'Expired or used up',
     'invite.usesOf': 'used {n} of {max}', 'invite.usesUnlimited': 'used {n}×', 'invite.copy': 'Copy link', 'invite.copied': 'Link copied',
     'invite.delete': 'Delete invite', 'invite.deleteConfirm': 'Delete this invite link? Accounts already created stay.',
@@ -267,7 +267,7 @@ const dict = {
   },
   de: {
     'nav.discover': 'Entdecken', 'nav.search': 'Suchen', 'nav.requests': 'Anfragen', 'nav.users': 'Benutzer',
-    'nav.settings': 'Einstellungen', 'nav.listen': 'Hören', 'nav.more': 'Mehr', 'nav.signOut': 'Abmelden',
+    'nav.settings': 'Einstellungen', 'nav.listen': 'Hören', 'nav.more': 'Mehr', 'nav.signOut': 'Abmelden', 'nav.admin': 'Verwaltung',
 
     'login.title': 'Anmelden', 'login.subtitle': 'Mit deinem Audiobookshelf-Konto.',
     'login.sso': 'Mit {label} anmelden', 'login.or': 'oder mit dem Audiobookshelf-Passwort', 'login.withPassword': 'Stattdessen mit Passwort anmelden',
@@ -395,7 +395,7 @@ const dict = {
     'update.available': 'Update verfügbar: v{version}',
     'settings.updateCheck': 'Nach Updates suchen', 'settings.updateCheckHint': 'Zweimal am Tag fragt Spokarr bei GitHub nach der neuesten Version (dabei wird nichts über deine Installation übermittelt). Admins sehen dann unten links einen Hinweis.',
     'settings.upToDate': 'aktuell', 'settings.createdBy': 'Erstellt von', 'settings.aiLabel': 'KI', 'settings.aiText': 'Spokarr ist mit Hilfe eines KI-Programmierassistenten entstanden (Claude von Anthropic).',
-    'settings.releases': 'Versionen', 'settings.releasesLink': 'Alle Versionen und Änderungen', 'settings.icons': 'Symbole der Dienste',
+    'settings.releases': 'Versionen', 'settings.releasesLink': 'Alle Versionen und Änderungen', 'settings.icons': 'Symbole der Dienste', 'settings.font': 'Schrift',
     'invite.create': 'Einladen', 'invite.title': 'Einladungslinks', 'invite.noNote': 'Einladungslink', 'invite.validUntil': 'Gültig bis {date}', 'invite.closed': 'Abgelaufen oder aufgebraucht',
     'invite.usesOf': '{n} von {max} genutzt', 'invite.usesUnlimited': '{n}× genutzt', 'invite.copy': 'Link kopieren', 'invite.copied': 'Link kopiert',
     'invite.delete': 'Einladung löschen', 'invite.deleteConfirm': 'Diesen Einladungslink löschen? Bereits erstellte Konten bleiben.',

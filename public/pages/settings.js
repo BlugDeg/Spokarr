@@ -22,6 +22,9 @@ export async function pageSettings(tab = 'general') {
     <h1 class="page-title">${esc(t('settings.title'))}</h1>
     <nav class="tabs">${TABS.map((k) => `<a href="#/settings/${k}" class="${k === tab ? 'on' : ''}">${esc(t('settings.' + k))}</a>`).join('')}</nav>
     <div class="settings-body">${({ general, abs, downloads, indexers, notifications, log: logTab, about })[tab]()}</div>`;
+  // on a phone the tab bar scrolls sideways: the open tab is brought into view
+  const openTab = v.querySelector('.tabs .on');
+  if (typeof openTab?.scrollIntoView === 'function') openTab.scrollIntoView({ block: 'nearest', inline: 'center' });
   ({ general: bindGeneral, abs: bindAbs, downloads: bindDownloads, indexers: bindIndexers, notifications: bindNotifications, log: bindLog, about: () => {} })[tab]();
   // The genre list costs a full category-tree build on a cold start (~45 s), which a plain
   // installation would pay once a day for nothing. So it is only fetched when the field is used.
@@ -543,22 +546,29 @@ const bugUrl = () => `${GITHUB}/Spokarr/issues/new?${new URLSearchParams({ templ
 const bugButton = () => `<a class="btn btn-sm btn-ghost" href="${esc(bugUrl())}" target="_blank" rel="noopener">${icon.warn}${esc(t('settings.bugReport'))}</a>`;
 function about() {
   const ver = session.status?.version || '';
-  const latest = data.latest;
   const upd = session.status?.update;
-  const versionInfo = upd
-    ? `${esc(ver)} · <a class="update-inline" href="${esc(upd.url)}" target="_blank" rel="noopener">${esc(t('update.available', { version: upd.version }))}</a>`
-    : `${ext(`${GITHUB}/Spokarr/releases/tag/v${ver}`, ver)}${latest ? ` <span class="muted">· ${esc(t('settings.upToDate'))}</span>` : ''}`;
-  return section(t('settings.about'), `<div class="kv plain">
-    <div>${esc(t('settings.version'))}</div><div>${versionInfo}</div>
-    <div>${esc(t('settings.createdBy'))}</div><div>${ext(GITHUB, 'BlugDeg')}</div>
-    <div>${esc(t('settings.aiLabel'))}</div><div>${esc(t('settings.aiText'))}</div>
-    <div>${esc(t('settings.source'))}</div><div>${ext(`${GITHUB}/Spokarr`, 'github.com/BlugDeg/Spokarr')} · MIT</div>
-    <div>${esc(t('settings.releases'))}</div><div>${ext(`${GITHUB}/Spokarr/releases`, t('settings.releasesLink'))}</div>
-    <div>${esc(t('settings.bug'))}</div><div>${bugButton()}<br><small class="muted">${esc(t('settings.bugHint'))}</small></div>
-    <div>${esc(t('settings.dataDir'))}</div><div><code>${esc(data.libraryDir)}</code></div>
-    <div>Audible</div><div>${esc(REGION_NAMES[data.general.region] || data.general.region)}</div>
-    <div>${esc(t('settings.icons'))}</div><div>${ext('https://github.com/homarr-labs/dashboard-icons', 'dashboard-icons')} (Apache-2.0)</div>
-  </div>`);
+  const repo = `${GITHUB}/Spokarr`;
+  const pill = upd
+    ? `<a class="ver-pill new" href="${esc(upd.url)}" target="_blank" rel="noopener">${icon.download}${esc(ver)} · ${esc(t('update.available', { version: upd.version }))}</a>`
+    : `<a class="ver-pill${data.latest ? '' : ' plain'}" href="${repo}/releases/tag/v${esc(ver)}" target="_blank" rel="noopener">${esc(ver)}${data.latest ? ` · ${esc(t('settings.upToDate'))}` : ''}</a>`;
+  const row = (label, value) => `<div><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
+  return `<section class="panel about-hero">
+    <img src="/logo.svg" alt="" width="60" height="60">
+    <div class="about-name">
+      <h2>Spokarr ${pill}</h2>
+      <p>${esc(t('settings.createdBy'))} ${ext(GITHUB, 'BlugDeg')} · MIT</p>
+    </div>
+    <div class="btn-row">${bugButton()}<a class="btn btn-sm btn-ghost" href="${repo}/releases" target="_blank" rel="noopener">${icon.list}${esc(t('settings.releases'))}</a></div>
+  </section>
+  <dl class="panel about-list">
+    ${row(t('settings.source'), ext(repo, 'github.com/BlugDeg/Spokarr'))}
+    ${row(t('settings.bug'), `<span class="muted">${esc(t('settings.bugHint'))}</span>`)}
+    ${row(t('settings.dataDir'), `<code>${esc(data.libraryDir)}</code>`)}
+    ${row('Audible', esc(REGION_NAMES[data.general.region] || data.general.region))}
+    ${row(t('settings.aiLabel'), esc(t('settings.aiText')))}
+    ${row(t('settings.icons'), `${ext('https://github.com/homarr-labs/dashboard-icons', 'dashboard-icons')} (Apache-2.0)`)}
+    ${row(t('settings.font'), `${ext('https://github.com/tokotype/PlusJakartaSans', 'Plus Jakarta Sans')} (${ext('/fonts/OFL.txt', 'SIL Open Font License')})`)}
+  </dl>`;
 }
 
 // ---------- Log ----------

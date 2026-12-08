@@ -120,14 +120,16 @@ export function card(b, inSeries = '') {
   const want = String(inSeries).trim().toLowerCase();
   const series = (want && b.series?.find((s) => String(s.title).trim().toLowerCase() === want)) || b.series?.[0];
   return `<a class="card" href="#/book/${b.asin}" title="${esc(b.title)}">
-    <img class="cover" src="${esc(coverOf(b))}" alt="" loading="lazy">
-    ${badge(b.status)}
-    <div class="overlay"><b>${esc(b.title)}</b><small>${esc(b.authors?.[0] || '')}${b.narrators?.length ? ' · ' + esc(b.narrators[0]) : ''}</small>${series ? `<small>${esc(series.title)}${series.seq ? ' #' + esc(series.seq) : ''}</small>` : ''}</div>
-    <div class="card-meta"><div class="t">${esc(b.title)}</div><div class="a">${esc(b.authors?.join(', ') || '')}</div></div>
+    <div class="cover-box">
+      <img class="cover" src="${esc(coverOf(b))}" alt="" loading="lazy">
+      ${badge(b.status)}
+      <div class="overlay"><b>${esc(b.title)}</b><small>${esc(b.authors?.[0] || '')}${b.narrators?.length ? ' · ' + esc(b.narrators[0]) : ''}</small>${series ? `<small>${esc(series.title)}${series.seq ? ' #' + esc(series.seq) : ''}</small>` : ''}</div>
+    </div>
+    <div class="card-meta"><div class="t">${esc(b.title)}</div><div class="a">${esc(b.authors?.join(', ') || '')}</div>${b.minutes ? `<div class="d">${esc(duration(b.minutes))}</div>` : ''}</div>
   </a>`;
 }
 export const skeletonRow = (title) => `<section class="row"><div class="row-head"><h2>${esc(title)}</h2></div><div class="scroller">${'<div class="skel skel-card"></div>'.repeat(8)}</div></section>`;
-export const empty = (ic, text) => `<div class="empty">${ic}<div>${esc(text)}</div></div>`;
+export const empty = (ic, text) => `<div class="empty"><span class="empty-icon">${ic}</span><div>${esc(text)}</div></div>`;
 export const spinner = '<span class="spinner"></span>';
 
 /** Disables a button while an async action runs. */

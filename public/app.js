@@ -8,7 +8,7 @@ import { pageLists } from './pages/lists.js';
 import { pageRequests, stopRequests } from './pages/requests.js';
 import { pageSettings } from './pages/settings.js';
 import { pageUsers } from './pages/users.js';
-import { isAdmin, session } from './session.js';
+import { can, isAdmin, session } from './session.js';
 
 const app = document.getElementById('app');
 const authRoot = document.getElementById('auth');
@@ -96,6 +96,16 @@ function moreMenu(fromKey = false) {
 
 function toastSignedIn() { toast(t('invite.alreadySignedIn')); }
 
+// Open requests waiting for approval, next to "Requests" for those who can approve them
+function showPending(n) {
+  document.querySelectorAll('.nav-count').forEach((el) => { el.textContent = n; el.hidden = !n; });
+}
+window.addEventListener('spokarr:pending', (e) => showPending(e.detail));
+function refreshPending() {
+  if (!can('manageRequests')) return showPending(0);
+  api('/api/requests').then((list) => showPending(list.filter((r) => r.status === 'pending').length)).catch(() => {});
+}
+
 // ---------- Router ----------
 async function route() {
   if (!session.user) return;
@@ -107,6 +117,12 @@ async function route() {
   const here = location.hash;
   const h = here.replace(/^#/, '') || '/';
   window.scrollTo(0, 0);
+  // the new page fades in (style.css); the requests page reports its own count
+  const v = view();
+  v.classList.remove('enter');
+  void v.offsetWidth;
+  v.classList.add('enter');
+  if (h !== '/requests') refreshPending();
   try {
     let m;
     if ((m = h.match(/^\/?(?:\?(.*))?$/))) {

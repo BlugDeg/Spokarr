@@ -46,12 +46,12 @@ globalThis.document = Object.assign(doc, {
 const win = el();
 globalThis.window = Object.assign(win, { scrollTo() {} });
 globalThis.location = { hash: '#/' };
-globalThis.fakeView = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+globalThis.fakeView = { innerHTML: '', classList: { add() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [] };
 
 // ---------- app.js with its pages replaced by controllable stand-ins ----------
 const shell = sandbox({
   'i18n.js': 'export const lang = "en", setLang = () => {}, t = (k) => k;',
-  'session.js': 'export const session = { user: null, config: {}, status: {} }; export const isAdmin = () => false;',
+  'session.js': 'export const session = { user: null, config: {}, status: {} }; export const isAdmin = () => false, can = () => false;',
   'lib.js': `
 export const api = (url) => globalThis.fakeApi(url);
 export const avatar = () => '', empty = (i, s) => 'ERROR ' + s, errText = (e) => e.message, esc = (s) => String(s ?? '');
