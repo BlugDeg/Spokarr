@@ -8,19 +8,22 @@ import { volumeOf } from './util.mjs';
 
 export const chaptarrEnabled = (c = state.settings.chaptarr) => !!c && c.enabled === true && !!c.url && !!c.apiKey;
 
-async function api(conf, method, path, body) {
+async function api(conf, method, path, body, { ms = 60000, timeout = '', missing = '' } = {}) {
   let r;
   try {
     r = await fetch(`${trimUrl(conf.url)}/api/v1${path}`, {
       method,
       headers: { 'X-Api-Key': conf.apiKey || '', Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(ms),
     });
-  } catch {
+  } catch (e) {
+    // a search of Chaptarr's indexers that takes too long is not a Chaptarr that is down
+    if (timeout && e?.name === 'TimeoutError') throw new UserError(timeout);
     throw new UserError('chaptarr_unreachable', { url: trimUrl(conf.url) });
   }
   if (r.status === 401) throw new UserError('chaptarr_bad_key');
+  if (r.status === 404 && missing) throw new UserError(missing);
   if (r.status === 404) return null;
   const text = await r.text();
   let d = null;
@@ -113,6 +116,17 @@ export function isIsbn10(v) {
 
 /** Finds the book in Chaptarr, adds it (monitored, audiobook) and starts the search. */
 export async function sendToChaptarr(book) {
+  const sent = await addToChaptarr(book);
+  await api(state.settings.chaptarr, 'POST', '/command', { name: 'BookSearch', bookIds: [sent.ref] });
+  return sent;
+}
+
+/**
+ * Finds the book in Chaptarr and adds it as an audiobook, without starting a search. `monitored: false`
+ * only looks: a book added for "View releases" must not be grabbed by Chaptarr on its own, and a book
+ * that is already there keeps the state it has (#28).
+ */
+async function addToChaptarr(book, { monitored = true } = {}) {
   const conf = state.settings.chaptarr;
   if (!conf.rootFolder || !conf.qualityProfileId || !conf.metadataProfileId) throw new UserError('chaptarr_incomplete');
   const title = cleanTitle(book.title);
@@ -139,13 +153,13 @@ export async function sendToChaptarr(book) {
   let bookId;
   if (existing) {
     bookId = existing.id;
-    if (!existing.monitored || existing.audiobookMonitored === false) {
+    if (monitored && (!existing.monitored || existing.audiobookMonitored === false)) {
       await api(conf, 'PUT', '/book/monitor', { bookIds: [bookId], monitored: true });
     }
   } else {
     const body = {
       ...cand,
-      monitored: true, audiobookMonitored: true, ebookMonitored: false, mediaType: 'audiobook',
+      monitored, audiobookMonitored: monitored, ebookMonitored: false, mediaType: 'audiobook',
       addOptions: { addType: 'manual', searchForNewBook: false },
       author: {
         ...cand.author,
@@ -158,8 +172,59 @@ export async function sendToChaptarr(book) {
     bookId = added?.id || ((await api(conf, 'GET', '/book')) || []).find((b) => b.foreignBookId === cand.foreignBookId)?.id;
   }
   if (!bookId) throw new UserError('chaptarr_error', { status: '', message: 'book was not added' });
-  await api(conf, 'POST', '/command', { name: 'BookSearch', bookIds: [bookId] });
   return { ref: bookId, title: cand.title };
+}
+
+// Chaptarr answers a release search only once all its indexers have answered
+const RELEASE_SEARCH_MS = 150e3;
+
+/**
+ * Chaptarr as the indexer: the releases Chaptarr's own indexers have for the book, for "View releases"
+ * when Spokarr has no indexer of its own (#28). Chaptarr searches by book, not by text, so the book has
+ * to be known to Chaptarr. Releases Chaptarr would not grab by itself are listed too, with `rejected`.
+ */
+export async function chaptarrReleases(book) {
+  const conf = state.settings.chaptarr;
+  const sent = await addToChaptarr(book, { monitored: false });
+  const d = await api(conf, 'GET', `/release?bookId=${sent.ref}`, null, { ms: RELEASE_SEARCH_MS, timeout: 'chaptarr_timeout' });
+  // an older Chaptarr (like Readarr) answers with the plain list
+  const shown = Array.isArray(d) ? d : d?.releases || [];
+  const hidden = Array.isArray(d) ? [] : d?.hiddenReleases || [];
+  if (!shown.length && !hidden.length && d && !Array.isArray(d)) {
+    // "no results" would send one looking for the book, when it is an indexer that is missing or failed
+    if (Number(d.indexersFailed) > 0) throw new UserError('chaptarr_indexers_failed', { count: Number(d.indexersFailed) });
+    if (d.indexersQueried === 0) throw new UserError('chaptarr_no_indexers');
+  }
+  const seen = new Set();
+  return [...shown, ...hidden.map((r) => ({ ...r, rejected: true }))].filter((r) => r.guid && r.indexerId != null).map((r) => ({
+    title: r.title || '',
+    // one release can be on several of Chaptarr's indexers under the same guid
+    guid: `chaptarr:${r.indexerId}:${r.guid}`,
+    link: '',
+    size: Number(r.size) || 0,
+    cats: [],
+    pubDate: r.publishDate || '',
+    indexer: r.indexer ? `${r.indexer} (Chaptarr)` : 'Chaptarr',
+    indexerId: `chaptarr:${r.indexerId}`,
+    protocol: r.protocol === 'torrent' ? 'torrent' : 'usenet',
+    seeders: r.protocol === 'torrent' && r.seeders != null && r.seeders !== '' ? Number(r.seeders) || 0 : null,
+    via: 'chaptarr',
+    rejected: r.rejected === true || r.downloadAllowed === false,
+    chaptarr: { bookId: sent.ref, indexerId: r.indexerId, guid: r.guid },
+  })).filter((r) => !seen.has(r.guid) && seen.add(r.guid));
+}
+
+/**
+ * Has Chaptarr download a release from its last search for the book. Chaptarr keeps a search for a while
+ * only; the caller searches right before, so the release is still known.
+ */
+export async function chaptarrGrab(rel) {
+  const conf = state.settings.chaptarr;
+  const { bookId, indexerId, guid } = rel.chaptarr;
+  await api(conf, 'POST', '/release', { guid, indexerId, bookId }, { missing: 'chaptarr_release_gone' });
+  // monitored from now on, as a book handed to Chaptarr is: "Search again" and Chaptarr's own retries work
+  await api(conf, 'PUT', '/book/monitor', { bookIds: [bookId], monitored: true }).catch(() => {});
+  return { client: 'chaptarr', ref: bookId };
 }
 
 /** "Search again": Chaptarr searches once more, nothing is removed. */

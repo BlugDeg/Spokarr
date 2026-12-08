@@ -1,5 +1,6 @@
 // Newznab indexers and release scoring
 import { contentLanguage } from './audible.mjs';
+import { chaptarrEnabled, chaptarrReleases } from './chaptarr.mjs';
 import { clientFor } from './downloads.mjs';
 import { volumeOf } from './util.mjs';
 import { state } from './store.mjs';
@@ -272,22 +273,40 @@ export function scoreRelease(book, rel) {
  * Searches all indexers. `term` is a search term a person typed under "View releases"; it is kept with
  * the request, so that "Retry" and "Search again" find the release picked from it as well.
  */
+const ownIndexers = () => (state.settings.indexers || []).filter((i) => i.enabled && i.url && i.apiKey);
+/** No indexer of Spokarr's own, but Chaptarr as the backend: Chaptarr's indexers are searched (#28) */
+export const searchesChaptarr = () => !ownIndexers().length && !prowlarrEnabled() && chaptarrEnabled();
+
 export async function findReleases(book, term = '') {
-  const indexers = (state.settings.indexers || []).filter((i) => i.enabled && i.url && i.apiKey);
+  const indexers = ownIndexers();
   const useProwlarr = prowlarrEnabled();
+  if (searchesChaptarr()) {
+    const found = (await chaptarrReleases(book)).map((r) => {
+      const sc = scoreRelease(book, r);
+      // listed, but Chaptarr's own profiles would not take it
+      if (r.rejected) sc.minus.push('chaptarr_rejected');
+      return { ...r, ...sc };
+    }).sort((a, b) => b.ok - a.ok || b.score - a.score || (b.seeders ?? 0) - (a.seeders ?? 0));
+    logSearch(book, found, [], 'Chaptarr');
+    return found.slice(0, 40);
+  }
   if (!indexers.length && !useProwlarr) throw new UserError('indexer_not_configured');
   const sources = [
-    ...indexers.map((ix) => ({ name: ix.name, run: (q) => search(ix, q) })),
-    ...(useProwlarr ? [{ name: 'Prowlarr', run: searchProwlarr }] : []),
+    ...indexers.map((ix) => ({ name: ix.name, cats: ix.categories || '3030', run: (q) => search(ix, q) })),
+    ...(useProwlarr ? [{ name: 'Prowlarr', cats: state.settings.prowlarr.categories || '3030', run: searchProwlarr }] : []),
   ];
   const seen = new Map();
   const errors = [];
+  // what was asked where, and how much came back: "nothing found" is most often the categories
+  const asked = [];
   const run = async (list) => {
     const queries = [...new Set(list.flatMap((q) => [q, GERMAN_TRANSLIT(q)]).map((q) => String(q || '').trim()))].filter(Boolean);
     await Promise.all(sources.map(async (src) => {
       for (const q of queries) {
         try {
-          for (const r of await src.run(q)) if (!seen.has(r.guid)) seen.set(r.guid, r);
+          const got = await src.run(q);
+          asked.push(`${src.name} "${q}" in ${catList(src.cats)}: ${got.length}`);
+          for (const r of got) if (!seen.has(r.guid)) seen.set(r.guid, r);
         } catch (e) {
           errors.push(e);
           log('Search failed:', src.name, q, e.message);
@@ -321,9 +340,29 @@ export async function findReleases(book, term = '') {
     }
   }
   if (!seen.size && errors.length) throw errors[0];
-  return scored()
+  const found = scored()
     // usable releases first: the list is cut to 40, and releases that can't be downloaded (no client for
     // their protocol, wrong language …) must not push a usable one out of it
-    .sort((a, b) => b.ok - a.ok || b.score - a.score || (b.seeders ?? 0) - (a.seeders ?? 0))
-    .slice(0, 40);
+    .sort((a, b) => b.ok - a.ok || b.score - a.score || (b.seeders ?? 0) - (a.seeders ?? 0));
+  logSearch(book, found, asked);
+  return found.slice(0, 40);
+}
+
+const catList = (cats) => `categories ${String(cats).split(',').map((c) => c.trim()).filter(Boolean).join(', ')}`;
+
+/**
+ * One search in the log, so that a report of "nothing found" can be read from it: every query with its
+ * categories and its count, and – where nothing is usable – the best results with what speaks against them.
+ */
+function logSearch(book, found, asked, source = '') {
+  const usable = found.filter((r) => r.ok).length;
+  // (titles and release names after the first word: only that one decides whether a line counts as a problem)
+  log(source ? `Searched ${source}:` : 'Searched:', `"${book.title}" – ${found.length} results, ${usable} usable.`, asked.join(' · '));
+  if (!found.length && !source) {
+    log('Nothing came back. If the indexer\'s own site has the book, look at the categories: Spokarr asks only for the ones set under',
+      'Settings → Indexers, and some indexers keep audiobooks elsewhere (3050 "Audio/Other", or a category of their own for a language).');
+  }
+  if (found.length && !usable) {
+    for (const r of found.slice(0, 5)) log('  Not usable:', `${r.score} "${r.title}" (${r.indexer || '?'}${r.cats?.length ? `, cat ${r.cats.join('/')}` : ''}) – ${r.minus.join(', ') || 'score too low'}`);
+  }
 }

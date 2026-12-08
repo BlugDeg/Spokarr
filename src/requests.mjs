@@ -4,9 +4,9 @@ import fss from 'node:fs';
 import path from 'node:path';
 import { absAddTags, absEnabled, absImproveChapters, absItems, absListKnown, absMatch, absScan } from './abs.mjs';
 import { contentLanguage, getBook, region } from './audible.mjs';
-import { findReleases } from './indexers.mjs';
+import { findReleases, searchesChaptarr } from './indexers.mjs';
 import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload } from './downloads.mjs';
-import { chaptarrEnabled, chaptarrSearchAgain, sendToChaptarr } from './chaptarr.mjs';
+import { chaptarrEnabled, chaptarrGrab, chaptarrSearchAgain, sendToChaptarr } from './chaptarr.mjs';
 import { libraryTitle } from './util.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
@@ -75,7 +75,8 @@ export async function statusResolver({ strict = false } = {}) {
 
 /**
  * Chaptarr mode: the book is handed to Chaptarr, which searches, downloads and imports it. A release
- * picked by hand still goes through Spokarr's own download clients.
+ * picked by hand goes through Spokarr's own download clients – or, where Spokarr has no indexer of its
+ * own, comes from Chaptarr's indexers and is downloaded by Chaptarr as well (#28).
  */
 async function handToChaptarr(req) {
   const now = new Date().toISOString();
@@ -274,7 +275,8 @@ async function searchAndStart(req, guid) {
   const before = req.message;
   Object.assign(req, { progress: 0, message: null, release: null, nzo: null, download: null, misses: 0, eta: '', stalled: false, lastProgress: 0, progressAt: Date.now(), updatedAt: new Date().toISOString() });
   try {
-    req.download = await startClientDownload(req, rel);
+    // a release from Chaptarr's indexers is downloaded and imported by Chaptarr (#28)
+    req.download = rel.via === 'chaptarr' ? await chaptarrGrab(rel) : await startClientDownload(req, rel);
   } catch (e) {
     // a pre-order whose release could not be handed to the download client (client down) keeps its
     // "not released" mark: without it nextSearchAt() has nothing to go on and, with search again off,
@@ -336,7 +338,16 @@ function manualBook(input) {
 export async function searchManual(user, input = {}) {
   if (!user.permissions.request && user.role !== 'admin') throw new UserError('forbidden', {}, 403);
   const book = manualBook(input);
+  needsOwnIndexer(user);
   return (await findReleases(book)).map(({ link, ...r }) => r);
+}
+
+/**
+ * Searching Chaptarr's indexers adds the book and its author to Chaptarr. That is for those whose
+ * requests go through without approval; anyone else gets what they got before Chaptarr was searched (#28).
+ */
+function needsOwnIndexer(user) {
+  if (searchesChaptarr() && user.role !== 'admin' && !user.permissions.autoApprove) throw new UserError('indexer_not_configured');
 }
 
 /**
@@ -355,6 +366,7 @@ export async function createManualRequest(user, input = {}) {
   let chosen = null;
   const auto = user.role === 'admin' || user.permissions.autoApprove;
   if (guid && !auto) {
+    needsOwnIndexer(user);
     const rel = (await findReleases(book)).find((r) => r.guid === guid);
     if (!rel) throw new UserError('chosen_gone', {}, 409);
     chosen = { title: rel.title, size: rel.size, indexer: rel.indexer, protocol: rel.protocol || 'usenet' };
@@ -810,7 +822,8 @@ export async function poll() {
           logWarn('Download stalled:', req.book.title);
         }
         req.message = req.stalled ? msg('stalled', { hours })
-          : st.waiting ? msg('chaptarr_waiting')
+          // (a release picked from Chaptarr's indexers is already grabbed: Chaptarr is not searching, #28)
+          : st.waiting ? (req.release?.guid ? null : msg('chaptarr_waiting'))
           : st.paused ? msg('paused') : st.message ? msg('client_status', { client: CLIENT_NAMES[req.download?.client] || 'SABnzbd', status: st.message }) : null;
         continue;
       }

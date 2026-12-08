@@ -3,6 +3,27 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] – 2026-12-08
+
+### Added
+- **Chaptarr as the indexer.** With Chaptarr connected and no indexer or Prowlarr set up in Spokarr,
+  *View releases* searches the indexers you have in Chaptarr – MyAnonamouse, for one – and lists what
+  they have, with Spokarr's match score; releases Chaptarr's own profiles would reject are listed and
+  marked. *Download* has Chaptarr grab the picked release with its own download client and import it,
+  and Spokarr follows it like any book handed to Chaptarr. Looking at releases adds the book to Chaptarr
+  unmonitored, so nothing is downloaded until you pick. When Chaptarr searched no indexer, or its
+  indexers failed, Spokarr says so instead of "no results". A manual request can be searched this way by
+  those whose requests need no approval. With an indexer or Prowlarr in Spokarr nothing changes. Checked
+  against Chaptarr 0.9.1000 (#28, requested by @zenmaster14).
+- **Report a bug** under *Settings → About* and next to the log: opens the bug report on GitHub with
+  your version and Audible store filled in.
+
+### Changed
+- The log says what a search did: every query with the indexer, its categories and the number of
+  results, and – when nothing was usable – the best results with what spoke against them. When nothing
+  came back at all, it points to the categories, the usual reason (an indexer that keeps audiobooks under
+  3050 or a category of its own).
+
 ## [0.14.6] – 2026-12-08
 
 ### Fixed

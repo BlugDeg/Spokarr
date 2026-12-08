@@ -538,6 +538,9 @@ function bindNotifications() {
 // ---------- About ----------
 const GITHUB = 'https://github.com/BlugDeg';
 const ext = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+// The bug report form on GitHub, with what Spokarr knows already filled in
+const bugUrl = () => `${GITHUB}/Spokarr/issues/new?${new URLSearchParams({ template: 'bug_report.yml', version: `v${session.status?.version || ''}`, region: data?.general?.region || '' })}`;
+const bugButton = () => `<a class="btn btn-sm btn-ghost" href="${esc(bugUrl())}" target="_blank" rel="noopener">${icon.warn}${esc(t('settings.bugReport'))}</a>`;
 function about() {
   const ver = session.status?.version || '';
   const latest = data.latest;
@@ -551,6 +554,7 @@ function about() {
     <div>${esc(t('settings.aiLabel'))}</div><div>${esc(t('settings.aiText'))}</div>
     <div>${esc(t('settings.source'))}</div><div>${ext(`${GITHUB}/Spokarr`, 'github.com/BlugDeg/Spokarr')} · MIT</div>
     <div>${esc(t('settings.releases'))}</div><div>${ext(`${GITHUB}/Spokarr/releases`, t('settings.releasesLink'))}</div>
+    <div>${esc(t('settings.bug'))}</div><div>${bugButton()}<br><small class="muted">${esc(t('settings.bugHint'))}</small></div>
     <div>${esc(t('settings.dataDir'))}</div><div><code>${esc(data.libraryDir)}</code></div>
     <div>Audible</div><div>${esc(REGION_NAMES[data.general.region] || data.general.region)}</div>
     <div>${esc(t('settings.icons'))}</div><div>${ext('https://github.com/homarr-labs/dashboard-icons', 'dashboard-icons')} (Apache-2.0)</div>
@@ -569,6 +573,7 @@ function logTab() {
       <input type="search" data-log-q placeholder="${esc(t('log.search'))}" aria-label="${esc(t('log.search'))}">
       <label class="mini-toggle"><input type="checkbox" data-log-live checked><span>${esc(t('log.live'))}</span></label>
       <a class="btn btn-sm btn-ghost" data-log-dl href="/api/logs/download" download>${icon.download}${esc(t('log.download'))}</a>
+      ${bugButton()}
     </div>
     <p class="muted" data-log-info></p>
     <div class="log-list" data-log-list><div class="skel" style="height:200px"></div></div>

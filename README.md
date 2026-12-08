@@ -269,9 +269,16 @@ never sees Chaptarr; Chaptarr searches, downloads and imports.
    Audiobookshelf, matches the item to the requested ASIN and adds the "Requested by" tag. If Chaptarr
    sees the library under another path than Spokarr, set the path mapping in the Chaptarr card.
 
-Which edition, language and format Chaptarr grabs is decided by its own profiles. A release picked by
-hand under *View releases* still goes through Spokarr's own download clients. Chaptarr is in beta and
-its API is not documented yet; Spokarr was tested against Chaptarr 0.9.1000.
+Which edition, language and format Chaptarr grabs is decided by its own profiles.
+
+**Chaptarr as the indexer.** With no indexer and no Prowlarr set up in Spokarr, *View releases* searches
+the indexers you have in Chaptarr (MyAnonamouse and the like) and shows what they have, with Spokarr's
+own match score; releases Chaptarr's profiles would reject are listed and marked. *Download* has Chaptarr
+grab the release you picked, with its own download client, and import it. A search term of your own is
+not used here: Chaptarr searches by book. With an indexer or Prowlarr in Spokarr, a release picked by
+hand goes through Spokarr's own download clients as before.
+
+Chaptarr is in beta and its API is not documented yet; Spokarr was tested against Chaptarr 0.9.1000.
 
 ### Following and reading lists
 
