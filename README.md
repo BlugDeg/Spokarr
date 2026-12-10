@@ -1,103 +1,91 @@
-<p align="center"><img src="public/logo.svg" width="110" alt="Spokarr logo"></p>
+<p align="center"><img src="public/logo.svg" width="96" alt="Spokarr logo"></p>
 
 <h1 align="center">Spokarr</h1>
 
 <p align="center">
-  <b>Request audiobooks like you request movies in Seerr.</b><br>
-  Spokarr finds the exact edition you want, downloads it and files it into your Audiobookshelf library.
+  A request app for audiobooks, in the spirit of Seerr, for people who run Audiobookshelf.
 </p>
 
 <p align="center">
+  <a href="https://github.com/BlugDeg/Spokarr/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/BlugDeg/Spokarr"></a>
   <a href="https://github.com/BlugDeg/Spokarr/actions/workflows/docker.yml"><img alt="Docker image" src="https://github.com/BlugDeg/Spokarr/actions/workflows/docker.yml/badge.svg"></a>
-  <a href="https://github.com/BlugDeg/Spokarr/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/BlugDeg/Spokarr?color=8b5cf6"></a>
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-6366f1">
-  <img alt="Node.js 20+" src="https://img.shields.io/badge/node-%E2%89%A520-8b5cf6">
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-6366f1">
-  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-8b5cf6">
-  <img alt="Languages" src="https://img.shields.io/badge/UI-English%20%7C%20Deutsch-6366f1">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
 <p align="center"><img src="docs/screenshots/demo.gif" alt="Discover, search, request and listen" width="900"></p>
 
----
+## What it is
 
-## What makes Spokarr different
+I share my Audiobookshelf server with family and friends. They kept asking me for books, and I kept
+getting the wrong recording: another narrator, an abridged version, English instead of German. Spokarr
+is what I wrote to stop doing that by hand.
 
-- **The exact recording, not just the book.** You pick an edition from the Audible catalog – narrator,
-  unabridged or abridged, language – and Spokarr scores every release against it. A full-cast
-  dramatization or an English release won't sneak in when you asked for a German reading.
-- **Built for audiobooks in any language.** Every Audible store works (US, UK, DE, FR, IT, ES, JP, …),
-  release names in other languages are matched properly, umlauts included.
-- **No new accounts.** Everyone signs in with their Audiobookshelf account; requests show up in
-  Audiobookshelf tagged with who asked for them.
-- **Light enough for a Raspberry Pi.** One small Node.js process without dependencies and JSON files
-  instead of a database.
+Someone searches the Audible catalog, picks the edition they want and requests it. Spokarr looks for a
+matching release on your indexers, sends it to your download client, moves the finished book into the
+library and has Audiobookshelf scan it. Admins can approve requests first, as in Seerr.
 
-### Why not Readarr?
+It is aimed at servers with more than one listener. If you are the only one, you may not need it.
 
-Readarr is built around *books*. Its metadata rarely knows narrators, editions or non-English titles,
-so getting the recording you want is guesswork. Spokarr starts from the Audible catalog instead, finds a
-matching release on your indexers (directly or through Prowlarr), sends it to SABnzbd, NZBGet, qBittorrent, Transmission or Deluge
-and hands the finished book to Audiobookshelf – already matched, with cover, chapters and narrator.
+## About this project
 
-Already running [Chaptarr](https://github.com/Chaptarr/chaptarr) as your library manager? Spokarr can be
-the request page in front of it instead – see [Chaptarr as backend](#chaptarr-as-backend).
+I am not a professional developer. Spokarr is a hobby project and large parts of the code were written
+with an AI coding assistant (Claude). I would rather say that up front than have you find out later.
+
+What I do about it: every change comes with tests (`npm test`, a few hundred of them), there are no npm
+dependencies at all, so nothing gets pulled in that I have not read, and the security-relevant parts are
+described under [Security notes](#security-notes). If you find something that looks wrong, please open
+an issue. I read all of them.
+
+## How it differs from other tools
+
+- You pick a recording, not a book. Narrator, abridged or unabridged and language come from the Audible
+  entry, and every release is scored against it. An English release or a full-cast dramatization is not
+  picked when you asked for a German reading.
+- Every Audible store works (US, UK, DE, FR, IT, ES, JP and more). Release names in other languages are
+  matched properly, umlauts included.
+- People sign in with their Audiobookshelf account. There are no separate Spokarr accounts.
+- It is one Node.js process with JSON files instead of a database, and it runs on a Raspberry Pi.
+
+Readarr is built around books. Its metadata rarely knows narrators or editions, so getting a particular
+recording is guesswork. If you already use [Chaptarr](https://github.com/Chaptarr/chaptarr) to manage
+your library, Spokarr can sit in front of it as the request page, see
+[Chaptarr as backend](#chaptarr-as-backend).
 
 ## Features
 
-**For listeners**
-- 🔎 **Discover and search** the Audible catalog of any store (US, UK, DE, FR, …) – covers, narrators,
-  length, series, abridged or unabridged.
-- 🏷️ **Genres**: browse any Audible category, add genre rows to Discover and sort by popularity,
-  rating, release date or length. Every row opens as a page of its own. The book page shows the
-  genre, and genres you never want to see (say, Romance) can be hidden from Discover.
-- ➕ **One-tap requests** and a clear status for every book: pending, downloading with progress,
-  available.
-- ✍️ **Manual requests** for books Audible no longer sells or never had – older readings, other narrators,
-  radio plays, CD editions: enter title, author and narrator, Spokarr searches your indexers and you pick
-  the release from the list.
-- 🔁 **Set and forget**:
-  - **Follow authors and series** – new books show up on Discover, or are requested automatically.
-  - **Reading list** from [Hardcover](https://hardcover.app) (“Want to Read”, synced every 6 hours) or a
-    Goodreads library export, matched to audiobooks on Audible and, if you like, requested a few at a time.
-  - **Searching again**: approved requests without a good release are searched again on a schedule, and
-    pre-orders wait for their release date. Everything goes through your normal approval.
-- 🎧 **Straight to listening**: “Listen in Audiobookshelf” opens the book in your library.
-- 🔐 **Sign in with Audiobookshelf** – same username and password, no extra accounts. Spokarr never
-  stores passwords.
-- 📱 **Mobile first**, installable as a home-screen app. English and German interface.
+For listeners:
 
-**For admins**
-- ✅ **Approval workflow** like Seerr: per-user permissions to request, auto-approve and manage requests.
-- 👥 **User management** with roles, request counts and last sign-in – plus a one-click import of all
-  Audiobookshelf users.
-- ✉️ **Invite links**: send a link, the person picks a username and password, and Spokarr creates the
-  account in Audiobookshelf and in Spokarr. Valid for 1, 7 or 30 days, once or several times.
-- 🔐 **Single sign-on (OIDC)**: sign in through Authentik, Authelia, Keycloak, Pocket ID & co. – matched
-  to the Audiobookshelf account by username or email. Password sign-in stays available.
-- 🔄 **Update notice**: admins see at the bottom left when a new release is out (can be switched off).
-- 🧠 **Smart release matching**: every result is scored on title, author, narrator, language, abridged vs.
-  unabridged, dramatizations and size per minute. Short titles (“The Knot”) are only picked when the
-  release also names the author – optionally for every title. “View releases” shows the score and the
-  reasons, and lets you pick a release by hand.
-- 🗂️ **Clean import**: downloads are moved to `Author/Title`, get a `metadata.json` and a cover,
-  Audiobookshelf scans and matches the book, and it is tagged “Requested by &lt;name&gt;”.
-- 📑 **Real chapters**: releases with one file per CD track get proper chapters from the files' title
-  tags – or from Audible, when the runtime matches.
-- 🔌 **Prowlarr, SABnzbd, NZBGet, qBittorrent, Transmission and Deluge**: search all your Prowlarr indexers at once or add Newznab
-  indexers directly; usenet releases go to SABnzbd or NZBGet, torrents to qBittorrent, Transmission or Deluge. Torrents keep seeding –
-  Spokarr hardlinks (or copies) the files into the library.
-- 🔔 **Notifications** via Discord and ntfy: new requests waiting for approval, approvals, books ready to
-  listen to, declined requests and problems – in English or German, with cover and a link to the book.
-- 🐌 **Stalled downloads** are detected (no progress for a configurable time) and reported. “Search again”
-  picks another release and removes the stalled one from the download client – only if a better release
-  was found.
-- 📜 **Log** in the settings: what happened and what went wrong, filterable and searchable, as a download
-  for bug reports – keys and passwords masked.
-- ⚙️ **Settings in the browser**: Audible store, discover rows, Audiobookshelf, download clients, Prowlarr
-  and indexers – each with a connection test, plus path mapping when a client sees the disk differently.
-- 🪶 **Lightweight**: plain Node.js without dependencies and JSON files instead of a database – runs fine
-  on a Raspberry Pi.
+- Discover and search the Audible catalog of any store, with covers, narrators, length and series.
+- Browse genres, add genre rows to Discover, hide genres you never want to see.
+- Request a book with one tap and see where it is: pending, downloading with progress, available.
+- Manual requests for books Audible no longer sells or never had (older readings, radio plays, CD
+  editions). You enter title, author and narrator and pick the release from a list.
+- Follow authors and series. New books show up on Discover or are requested automatically.
+- Reading lists from [Hardcover](https://hardcover.app) ("Want to Read") or a Goodreads export.
+- "Listen in Audiobookshelf" opens the finished book in your library.
+- Works well on a phone and can be installed as a home-screen app. English and German interface.
+
+For admins:
+
+- Approval workflow with per-user permissions: request, auto-approve, manage requests.
+- User list with roles and request counts, import of all Audiobookshelf users, invite links for people
+  who have no account yet.
+- Single sign-on (OIDC) through Authentik, Authelia, Keycloak, Pocket ID and others. Password sign-in
+  stays available.
+- Indexers through Prowlarr or added directly (Newznab). Usenet goes to SABnzbd or NZBGet, torrents to
+  qBittorrent, Transmission or Deluge. Torrents keep seeding, the files are hardlinked or copied.
+- Release matching on title, author, narrator, language, abridged or not, dramatizations and size per
+  minute. "View releases" shows the score with its reasons and lets you pick by hand. The rules are
+  listed under [How releases are scored](#how-releases-are-scored).
+- Import to `Author/Title` with `metadata.json` and cover. Audiobookshelf scans and matches the book,
+  and it is tagged "Requested by &lt;name&gt;".
+- Chapters for releases with one file per track, from the files' title tags or from Audible when the
+  runtime matches.
+- Requests without a good release are searched again on a schedule, pre-orders wait for their release
+  date, stalled downloads are detected and reported.
+- Notifications through Discord and ntfy.
+- A log in the settings, filterable, with keys and passwords masked, as a download for bug reports.
+- All settings in the browser, each connection with a test button.
 
 ## Screenshots
 
@@ -133,10 +121,10 @@ the request page in front of it instead – see [Chaptarr as backend](#chaptarr-
 
 ## Requirements
 
-- [Audiobookshelf](https://www.audiobookshelf.org/) **2.26 or newer** – used for sign-in and as the library
+- [Audiobookshelf](https://www.audiobookshelf.org/) **2.26 or newer**, used for sign-in and as the library
 - A download client: [SABnzbd](https://sabnzbd.org/) or [NZBGet](https://nzbget.com/) (usenet) and/or [qBittorrent](https://www.qbittorrent.org/) 4.1+ or [Transmission](https://transmissionbt.com/) 3.0+ or [Deluge](https://deluge-torrent.org/) 2.x / 1.3 with the web interface (torrents)
 - Indexers: [Prowlarr](https://prowlarr.com/) and/or Newznab indexers with an audiobook category
-- Docker – or Node.js 20+
+- Docker, or Node.js 20+
 
 ## Installation
 
@@ -148,7 +136,7 @@ Container Registry:
 | Tag | Meaning |
 |---|---|
 | `ghcr.io/blugdeg/spokarr:latest` | latest release |
-| `ghcr.io/blugdeg/spokarr:0.2` | latest 0.2.x release |
+| `ghcr.io/blugdeg/spokarr:0.16` | latest 0.16.x release |
 | `ghcr.io/blugdeg/spokarr:edge` | current `main` branch |
 
 ```bash
@@ -188,7 +176,7 @@ docker compose up -d
 
 ### Unraid
 
-Until Spokarr is in Community Applications, install the template once – open the Unraid terminal and run
+Until Spokarr is in Community Applications, install the template once. Open the Unraid terminal and run
 
 ```bash
 wget -O /boot/config/plugins/dockerMan/templates-user/my-Spokarr.xml \
@@ -211,7 +199,7 @@ DATA_DIR=./data LIBRARY_DIR=/path/to/audiobooks node server.mjs
 
 Open `http://<host>:5057` and follow the setup:
 
-1. **Connect Audiobookshelf** – enter its address as the Spokarr server reaches it.
+1. **Connect Audiobookshelf**: enter its address as the Spokarr server reaches it.
 2. **Sign in as an Audiobookshelf administrator.** You become the owner of Spokarr, and Spokarr creates
    its own API key in Audiobookshelf.
 3. Under **Settings**, add your **download clients** (SABnzbd or NZBGet, qBittorrent, Transmission or Deluge), **Prowlarr** or Newznab
@@ -223,15 +211,15 @@ hardlinked instead of copied. If a client runs in another container and sees the
 path, set the **path mapping** for that client.
 
 **Categories:** Spokarr searches category `3030` (Audio/Audiobook) by default. Some indexers file
-audiobooks only under `3000` (Audio) – add it if a search finds nothing.
+audiobooks only under `3000` (Audio). Add it if a search finds nothing.
 
-Other people can sign in right away with their Audiobookshelf accounts – import them all under
+Other people can sign in right away with their Audiobookshelf accounts. Import them all under
 **Users**, or send an **invite link** (**Users → Invite**) to people who have no account yet.
 
 ### Reverse proxy and HTTPS
 
-To reach Spokarr from outside your network, put it behind a reverse proxy with HTTPS – for example
-Nginx Proxy Manager, Traefik, Caddy or SWAG – on a **subdomain of its own** (e.g.
+To reach Spokarr from outside your network, put it behind a reverse proxy with HTTPS (for example
+Nginx Proxy Manager, Traefik, Caddy or SWAG) on a **subdomain of its own** (e.g.
 `https://spokarr.example.com`; a sub-path like `/spokarr` is not supported).
 
 - Forward the subdomain to `http://<host>:5057`. No websockets or special headers are needed besides the
@@ -256,7 +244,7 @@ port `5057`; on the *SSL* tab request a Let's Encrypt certificate and enable *Fo
 ### Chaptarr as backend
 
 If you manage your library with [Chaptarr](https://github.com/Chaptarr/chaptarr), Spokarr can hand
-approved requests to it – like Seerr does with Sonarr and Radarr. Your household requests in Spokarr and
+approved requests to it, like Seerr does with Sonarr and Radarr. Your household requests in Spokarr and
 never sees Chaptarr; Chaptarr searches, downloads and imports.
 
 1. **Settings → Download clients → Chaptarr**: address and API key (Chaptarr → Settings → General), then
@@ -264,7 +252,7 @@ never sees Chaptarr; Chaptarr searches, downloads and imports.
    and the metadata profile, and save.
 2. An approved request is looked up in Chaptarr by title and author (Chaptarr has its own book ids, not
    ASINs; companion books, summaries and box sets are skipped), added as a monitored audiobook and
-   searched. Only that book is monitored – not the rest of the author's work.
+   searched. Only that book is monitored, not the rest of the author's work.
 3. Spokarr shows Chaptarr's queue progress. Once the book has a file in Chaptarr, Spokarr scans
    Audiobookshelf, matches the item to the requested ASIN and adds the "Requested by" tag. If Chaptarr
    sees the library under another path than Spokarr, set the path mapping in the Chaptarr card.
@@ -285,7 +273,7 @@ Chaptarr is in beta and its API is not documented yet; Spokarr was tested agains
 Everyone has a **My lists** page.
 
 - **Follow** an author or series from its page. Spokarr checks twice a day; new books appear in a row at
-  the top of Discover. With *Request new books automatically* they are requested for you – through your
+  the top of Discover. With *Request new books automatically* they are requested for you, through your
   normal approval, so without auto-approve an admin still decides. Admins can get a notification for new
   books (*Settings → Notifications → New book*).
 - **Hardcover**: paste your API token from
@@ -303,25 +291,25 @@ every*, `0` turns it off). Books that are not released yet wait for their releas
 
 ### Single sign-on (OIDC)
 
-If your Audiobookshelf users sign in through an identity provider, Spokarr can do the same – the
+If your Audiobookshelf users sign in through an identity provider, Spokarr can do the same. The
 Audiobookshelf accounts stay the source of truth.
 
 1. At the provider, create an OIDC client (confidential, authorization code). Redirect URI:
-   `https://spokarr.example.com/api/auth/oidc/callback` – Spokarr shows the exact address under
+   `https://spokarr.example.com/api/auth/oidc/callback`. Spokarr shows the exact address under
    **Settings → Audiobookshelf → Single sign-on**.
 2. In that card enter the issuer URL (the address that serves `/.well-known/openid-configuration`, e.g.
    `https://auth.example.com/application/o/spokarr/` for Authentik), client ID and secret, then *Test* and
    save. The login page now shows *Sign in with …*.
 3. Spokarr matches the person to the Audiobookshelf user with the same username (`preferred_username`,
    configurable), otherwise with the same verified email. People without an Audiobookshelf account are
-   turned away – create the account first or send an invite link.
+   turned away: create the account first or send an invite link.
 
 The first setup still needs the password sign-in of an Audiobookshelf admin (Spokarr creates its API key
 with it). After that the password form can be hidden behind a link on the login page.
 
 With *Go straight to the provider* on, signed-out visitors skip the login page and land at the provider
 (not right after signing out, and not after a failed attempt, so there is no redirect loop). Add
-`?autoLaunch=0` to the address – as in Audiobookshelf – to reach the password form, for example when the
+`?autoLaunch=0` to the address (as in Audiobookshelf) to reach the password form, for example when the
 provider is down: `https://spokarr.example.com/?autoLaunch=0`.
 
 ## Configuration
@@ -338,7 +326,7 @@ Everything is configured in the web interface and stored in `data/settings.json`
 | `UPDATE_CHECK` | `false` turns off the check for new releases (one request to the GitHub API twice a day) |
 
 All other variables in [`.env.example`](.env.example) are optional and only read on the very first start
-to pre-fill the settings – handy for automated deployments.
+to pre-fill the settings, which is handy for automated deployments.
 
 ### Permissions
 
@@ -379,21 +367,21 @@ A release is picked automatically at 50 points or more. Everything else can be c
 - Put Spokarr behind HTTPS (see [Reverse proxy and HTTPS](#reverse-proxy-and-https)) if you expose it to
   the internet.
 - Invite links contain a random 192-bit token, expire after 1–30 days and can be limited to one use.
-  Creating accounts needs the Audiobookshelf API key of an admin – the key Spokarr creates during setup
+  Creating accounts needs the Audiobookshelf API key of an admin. The key Spokarr creates during setup
   has these rights. Sign-ups are limited to 10 per hour and IP.
 - The only outside requests besides Audible, your indexers and download clients are the optional update
-  check (GitHub API) and nothing else – no analytics, no fonts or scripts from other servers.
+  check (GitHub API). There are no analytics and no fonts or scripts from other servers.
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome – see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are
+Bug reports, ideas and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are
 listed in the [changelog](CHANGELOG.md). Please report security problems privately, see
 [SECURITY.md](SECURITY.md).
 
 ## Translating
 
 Translations live in [`public/i18n.js`](public/i18n.js). Copy the `en` block, translate it and add the
-language to `LANGUAGES` – pull requests are very welcome.
+language to `LANGUAGES`. Pull requests are welcome.
 
 ## Legal
 
@@ -403,9 +391,6 @@ Audible is a trademark of Audible, Inc. Spokarr is not affiliated with Audible, 
 Audiobookshelf. Covers in the screenshots are shown for illustration and belong to their publishers.
 Service icons from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0); the
 logos are trademarks of their projects.
-
-Spokarr was created by [BlugDeg](https://github.com/BlugDeg) and built with the help of an AI coding
-assistant (Claude by Anthropic).
 
 ## License
 
