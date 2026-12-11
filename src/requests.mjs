@@ -10,7 +10,7 @@ import { chaptarrEnabled, chaptarrGrab, chaptarrSearchAgain, sendToChaptarr } fr
 import { libraryTitle } from './util.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
+import { cleanTitle, displayTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -26,7 +26,7 @@ export function publicRequest(r) {
     nextSearch: nextSearchAt(r) ? new Date(nextSearchAt(r)).toISOString() : null, source: r.source || null,
     release: r.release ? { title: r.release.title, size: r.release.size, indexer: r.release.indexer, protocol: r.release.protocol || 'usenet' } : null,
     chosen: r.status === 'pending' && r.chosenGuid ? r.chosen || null : null,
-    book: r.book, absId: r.absId || null,
+    book: r.book ? { ...r.book, displayTitle: displayTitle(r.book) } : r.book, absId: r.absId || null,
     requestedBy: u ? { id: u.id, username: u.username } : null,
     decidedBy: a ? { id: a.id, username: a.username } : null,
   };
