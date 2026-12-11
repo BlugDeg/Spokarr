@@ -10,7 +10,7 @@ import { chaptarrEnabled, chaptarrGrab, chaptarrSearchAgain, sendToChaptarr } fr
 import { libraryTitle } from './util.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
+import { cleanTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -43,6 +43,28 @@ function removedCheck(items) {
   return (req) => req.status === 'available' && !!req.absId && !ids.has(req.absId);
 }
 
+// a box of more parts than this is a collection, not a box of a few episodes
+const MAX_BOX_PARTS = 12;
+
+/**
+ * The library item of a series part, or of the first part of a box ("Folgen 225-227"), when every
+ * part it holds is in the library under the same series. Null otherwise.
+ */
+export function ownedParts(book, partsOf) {
+  for (const s of book.series || []) {
+    const m = /^\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*$/.exec(String(s.seq || ''));
+    const owned = partsOf.get(seriesKey(s.title));
+    if (!m || !owned) continue;
+    const from = Number(m[1]);
+    const to = Number(m[2] || m[1]);
+    if (to < from || to - from + 1 > MAX_BOX_PARTS) continue;
+    let all = true;
+    for (let n = from; n <= to && all; n++) all = owned.has(n);
+    if (all) return owned.get(from);
+  }
+  return null;
+}
+
 /** Status of a book for the interface: available in the library, or the state of its request. */
 export async function statusResolver({ strict = false } = {}) {
   const items = await absItems({ strict });
@@ -54,6 +76,13 @@ export async function statusResolver({ strict = false } = {}) {
     .filter((i) => i.key && i.author && !i.asin)
     .map((i) => [`${i.key}|${i.author}`, i]));
   const reqByAsin = new Map(state.requests.map((r) => [r.asin, r]));
+  // Parts of a series in the library without an ASIN ("Turbo Trupp #227"): Audible sells some radio-play
+  // series only in boxes ("225-227"), so neither the ASIN nor the title of the box is in the library
+  const partsOf = new Map();
+  for (const i of items) if (!i.asin) for (const s of i.series || []) {
+    if (!partsOf.has(s.key)) partsOf.set(s.key, new Map());
+    partsOf.get(s.key).set(s.part, i);
+  }
   const removed = removedCheck(items);
   return (book) => {
     let abs = byAsin.get(book.asin);
@@ -64,6 +93,7 @@ export async function statusResolver({ strict = false } = {}) {
         if (author && (abs = byTitleAuthor.get(`${key}|${author}`))) break;
       }
     }
+    if (!abs) abs = ownedParts(book, partsOf);
     if (abs) return { state: 'available', absId: abs.id };
     const req = reqByAsin.get(book.asin);
     // removed from Audiobookshelf: the book can be requested like any other (#124)
