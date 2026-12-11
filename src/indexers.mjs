@@ -198,6 +198,14 @@ export function seriesPart(book) {
   return null;
 }
 
+/** The name of the series a book is a numbered part of, or null. */
+export function seriesOfPart(book) {
+  const part = volumeOf(book.title) ?? volumeOf(book.subtitle) ?? seriesPart(book);
+  if (part == null) return null;
+  const s = (book.series || []).find((x) => parseFloat(String(x.seq || '').replace(',', '.')) === part);
+  return s?.title || null;
+}
+
 // A number followed by one of these is a format detail, not a part ("44.1 kHz", "2 CDs")
 const NUMBER_UNIT = /^(?:\d*k?hz|kbps|kbit|kbs|bit|cds?|mb|gb|min|std|ch)$/;
 
@@ -387,6 +395,15 @@ export async function findReleases(book, term = '') {
       const surname = norm(book.authors[0] || '').split(' ').pop();
       log('Searching without the subtitle:', main);
       await run([main, surname ? `${surname} ${main}` : '']);
+    }
+    // A part of a numbered series (radio plays) with fewer than two usable releases: release groups
+    // write the number their own way ("Hoerspiel 01", "_01_", "Folge 1"), and the title with its
+    // number in it finds only some of them. The series name alone finds the rest; scoring keeps the
+    // right part. Two, so that a broken download has a replacement.
+    const series = seriesOfPart(book);
+    if (series && norm(series) !== norm(base) && !errors.some((e) => e?.code === 'prowlarr_timeout') && scored().filter((r) => r.ok).length < 2) {
+      log('Searching the series name:', series);
+      await run([series]);
     }
   }
   if (!seen.size && errors.length) throw errors[0];
