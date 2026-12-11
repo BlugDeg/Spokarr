@@ -178,6 +178,47 @@ function titleHit(title, words) {
   return titleWords.filter((w, i) => words.has(w) || words.has(alt[i])).length / Math.max(1, titleWords.length);
 }
 
+/**
+ * The part number of a book that is known only from its series: numbered radio plays are listed as
+ * "Kiesel und seine Wal-Freunde 1" or with no number in the title at all, so the title words are the
+ * same for every episode. Used only when the title is little more than the series name: a novel
+ * ("Harry Potter und der Stein der Weisen") is told apart by its title words, and its releases often
+ * carry other numbers ("Teil 1 von 2").
+ */
+export function seriesPart(book) {
+  const titleWords = new Set(norm(cleanTitle(book.title)).split(' '));
+  for (const s of book.series || []) {
+    const n = parseFloat(String(s.seq || '').replace(',', '.'));
+    if (!Number.isInteger(n)) continue;
+    const seriesWords = norm(s.title).split(' ').filter((w) => w.length > 1);
+    if (!seriesWords.length || !seriesWords.every((w) => titleWords.has(w))) continue;
+    const extra = [...titleWords].filter((w) => w.length > 2 && !STOPWORDS.has(w) && !/^\d+$/.test(w) && !seriesWords.includes(w));
+    if (extra.length <= 1) return n;
+  }
+  return null;
+}
+
+// A number followed by one of these is a format detail, not a part ("44.1 kHz", "2 CDs")
+const NUMBER_UNIT = /^(?:\d*k?hz|kbps|kbit|kbs|bit|cds?|mb|gb|min|std|ch)$/;
+
+/**
+ * The first plain number in a release name ("Kiesel.Hoerspiel.17.-.Marvels...",
+ * "..._Wal_Freunde_13_Hoerspiel..."): release groups mostly write the part without "Folge". Years
+ * have four digits and are left out, so are numbers of the book's own title (`skip`).
+ */
+export function bareVolume(title, skip = new Set()) {
+  const w = norm(title).split(' ');
+  for (let i = 0; i < w.length; i++) {
+    if (!/^\d{1,3}$/.test(w[i]) || NUMBER_UNIT.test(w[i + 1] || '')) continue;
+    const n = Number(w[i]);
+    if (!skip.has(n)) return n;
+  }
+  return null;
+}
+
+// "01-19", "Folgen 1 bis 51": a collection of several parts
+const PART_RANGE = /(?<![\d.])(\d{1,3})\s*(?:-|–|bis|to)\s*(\d{1,3})(?![\d.])/i;
+
 export function scoreRelease(book, rel) {
   const n = norm(noApos(rel.title));
   const words = new Set(n.split(' '));
@@ -192,9 +233,18 @@ export function scoreRelease(book, rel) {
   if (hit < 0.75) minus.push('title_mismatch');
   // The release names another volume of the series ("Book 1" for "Book 2", "Part 2 of 2" for "Part 1 of
   // 2"): the title words match all the same, because the number is the only difference
-  const wantVol = volumeOf(book.title) ?? volumeOf(book.subtitle);
-  const relVol = wantVol == null ? null : volumeOf(rel.title);
-  if (relVol != null && relVol !== wantVol) { s -= 50; minus.push('wrong_volume'); }
+  const wantVol = volumeOf(book.title) ?? volumeOf(book.subtitle) ?? seriesPart(book);
+  // Numbers of the book's own title other than its part ("Die 3 Matrosen") are not a part number
+  const ownNumbers = new Set(norm(`${book.title} ${book.subtitle || ''}`).split(' ').filter((w) => /^\d{1,3}$/.test(w)).map(Number).filter((x) => x !== wantVol));
+  const range = wantVol == null ? null : PART_RANGE.exec(String(rel.title || ''));
+  const [from, to] = range ? [Number(range[1]), Number(range[2])] : [];
+  if (range && from < to && wantVol >= from && wantVol <= to) {
+    // the requested part inside a collection of several: not this book on its own
+    s -= 50; minus.push('wrong_volume');
+  } else {
+    const relVol = wantVol == null ? null : volumeOf(rel.title) ?? bareVolume(rel.title, ownNumbers);
+    if (relVol != null && relVol !== wantVol) { s -= 50; minus.push('wrong_volume'); }
+  }
 
   const authWords = book.authors.flatMap((x) => norm(x).split(' ')).filter((w) => w.length > 2);
   // A narrator counts by surname. Any word of the name was too little: "Felix von Manteuffel" matched
