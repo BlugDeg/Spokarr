@@ -147,9 +147,17 @@ export const absListKnown = () => lastGood?.from === source();
  * The series of a minified library item ("Turbo Trupp #227", several joined by ", "), as series key and
  * part number. Parts without a number are left out.
  */
-export function seriesParts(seriesName) {
+export function seriesParts(seriesName, title = '') {
   const out = [];
-  for (const m of String(seriesName || '').matchAll(/(.+?)\s+#(\d+)(?:\.\d+)?(?:,\s*|$)/g)) out.push({ key: seriesKey(m[1]), part: Number(m[2]) });
+  // an item holding several parts carries only the first in its series ("#127"), the rest are in the
+  // title ("Folgen 127–130: …")
+  const range = /^\s*(?:folgen|teile|episoden)\s+(\d+)\s*[-–]\s*(\d+)\b/i.exec(String(title || ''));
+  for (const m of String(seriesName || '').matchAll(/(.+?)\s+#(\d+)(?:\.\d+)?(?:,\s*|$)/g)) {
+    const key = seriesKey(m[1]);
+    const part = Number(m[2]);
+    const last = range && Number(range[1]) === part && Number(range[2]) > part && Number(range[2]) - part < 12 ? Number(range[2]) : part;
+    for (let n = part; n <= last; n++) out.push({ key, part: n });
+  }
   return out;
 }
 
@@ -175,7 +183,7 @@ function loadItems(from) {
         asin: i.media?.metadata?.asin || '',
         key: norm(cleanTitle(i.media?.metadata?.title || '')),
         author: norm(firstAuthor(i.media?.metadata?.authorName) || i.media?.metadata?.authors?.[0]?.name || authorFromPath(i.path)),
-        series: seriesParts(i.media?.metadata?.seriesName),
+        series: seriesParts(i.media?.metadata?.seriesName, i.media?.metadata?.title),
       }));
       // an answer for a library that is no longer configured does not replace the current one's
       if (from === source()) { lastGood = { from, items }; failed = null; }
