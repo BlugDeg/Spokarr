@@ -76,7 +76,7 @@ function actionButtons(b) {
     // button would only ever answer "already requested"
     out.push(`<button class="btn btn-primary" disabled>${icon.clock}${esc(t('book.preorderBtn'))}</button>`);
   } else if (can('request')) {
-    out.push(`<button class="btn btn-primary" id="reqBtn">${icon.plus}${esc(t(st ? 'book.requestAgain' : 'book.request'))}</button>`);
+    out.push(`<button class="btn btn-primary" id="reqBtn">${icon.plus}${esc(t(st && st !== 'partial' ? 'book.requestAgain' : 'book.request'))}</button>`);
   }
   if (can('manageRequests')) out.push(`<button class="btn btn-ghost" id="relBtn">${icon.list}${esc(t('book.releases'))}</button>`);
   return out.join('');
@@ -91,6 +91,7 @@ function render(b) {
     ? `<div class="progress"><i style="width:${Math.max(2, st.progress || 0)}%"></i></div><div class="facts" style="margin-top:8px"><span>${Math.round(st.progress || 0)} %${req?.eta ? ' · ' + esc(t('book.left', { t: req.eta })) : ''}</span></div>`
     : '';
   const message = req?.message && st?.state !== 'available' ? `<div class="facts note">${esc(msgText(req.message))}${req.nextSearch && req.message?.code !== 'not_released' ? ` ${esc(t('req.nextSearch', { t: when(req.nextSearch) }))}` : ''}</div>` : '';
+  const partial = st?.state === 'partial' ? `<div class="facts note">${esc(t('book.partialNote', { have: st.have, total: st.total }))}</div>` : '';
   const chosen = req?.chosen ? `<div class="facts note">${esc(t('manual.chosen'))}: <b>${esc(req.chosen.title)}</b> · ${size(req.chosen.size)} · ${esc(req.chosen.indexer)}</div>` : '';
   const requester = req?.requestedBy && st?.state !== 'available'
     ? `<div class="facts requester">${avatar(req.requestedBy.username, 'sm')}<span>${esc(t('book.requestedBy', { name: req.requestedBy.username }))} · ${esc(since(req.createdAt))}</span></div>` : '';
@@ -111,7 +112,7 @@ function render(b) {
           ${b.minutes ? `<span>${duration(b.minutes)}</span>` : ''}
           ${b.release ? `<span>${year(b.release)}</span>` : ''}
         </div>
-        ${requester}${chosen}${message}${progress}
+        ${requester}${partial}${chosen}${message}${progress}
         <div class="actions">${actionButtons(b)}</div>
       </div>
     </div>

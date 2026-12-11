@@ -10,7 +10,7 @@ const { loadState } = await import('../src/store.mjs');
 await loadState();
 globalThis.fetch = async (u) => { throw new Error('network blocked: ' + u); };
 const { seriesParts } = await import('../src/abs.mjs');
-const { ownedParts } = await import('../src/requests.mjs');
+const { ownedParts, partlyOwned } = await import('../src/requests.mjs');
 
 const library = (names) => {
   const parts = new Map();
@@ -38,4 +38,18 @@ test('a box is owned only when every episode of it is in the library', () => {
   assert.equal(ownedParts(box('225-227', 'Förster Fritz'), lib), null, 'another series');
   assert.equal(ownedParts(box('1-40'), library(Array.from({ length: 40 }, (_, i) => `Turbo Trupp #${i + 1}`))), null, 'a big collection is not a box');
   assert.equal(ownedParts(box(''), lib), null);
+});
+
+test('an item holding several parts counts for each of them', () => {
+  assert.deepEqual(seriesParts('Turbo Trupp #127', 'Folgen 127–130: Der Super-Schlaumeier').map((s) => s.part), [127, 128, 129, 130]);
+  // the title names other parts than the series: only the series counts
+  assert.deepEqual(seriesParts('Turbo Trupp #127', 'Folgen 5-8: Irgendwas').map((s) => s.part), [127]);
+  assert.deepEqual(seriesParts('Turbo Trupp #12', 'Folge 12: Eine Folge').map((s) => s.part), [12]);
+});
+
+test('partly owned box: how many of its parts are there', () => {
+  const lib = library(['Turbo Trupp #225', 'Turbo Trupp #227']);
+  assert.deepEqual(partlyOwned(box('225-227'), lib), { have: 2, total: 3 });
+  assert.equal(partlyOwned(box('228-230'), lib), null, 'none there');
+  assert.equal(partlyOwned(box('225'), lib), null, 'a single part is there or not');
 });
