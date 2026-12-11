@@ -43,7 +43,7 @@ const dict = {
     'search.results': 'found', 'discover.sort': 'Sort', 'sort.popular': 'Most popular', 'sort.hot': 'Current bestsellers', 'sort.new': 'Newest first', 'sort.rating': 'Best rated',
     'sort.title': 'Title A–Z', 'sort.old': 'Oldest first', 'sort.long': 'Longest first',
 
-    'status.available': 'Available', 'status.pending': 'Pending approval', 'status.downloading': 'Downloading',
+    'status.available': 'Available', 'status.partial': 'Partly there', 'book.partialNote': '{have} of {total} parts are already in Audiobookshelf. A request downloads the whole box, those included.', 'status.pending': 'Pending approval', 'status.downloading': 'Downloading',
     'status.processing': 'Importing', 'status.not_found': 'Not found', 'status.failed': 'Failed', 'status.declined': 'Declined',
 
     'book.abridged': 'Abridged', 'book.unabridged': 'Unabridged', 'book.by': 'by', 'book.narratedBy': 'narrated by',
@@ -305,7 +305,7 @@ const dict = {
     'search.results': 'Treffer', 'discover.sort': 'Sortierung', 'sort.popular': 'Beliebteste', 'sort.hot': 'Aktuelle Bestseller', 'sort.new': 'Neueste zuerst', 'sort.rating': 'Beste Bewertung',
     'sort.title': 'Titel A–Z', 'sort.old': 'Älteste zuerst', 'sort.long': 'Längste zuerst',
 
-    'status.available': 'Verfügbar', 'status.pending': 'Wartet auf Freigabe', 'status.downloading': 'Lädt',
+    'status.available': 'Verfügbar', 'status.partial': 'Teilweise da', 'book.partialNote': '{have} von {total} Folgen sind schon in Audiobookshelf. Eine Anfrage lädt die ganze Box, diese also noch einmal.', 'status.pending': 'Wartet auf Freigabe', 'status.downloading': 'Lädt',
     'status.processing': 'Wird einsortiert', 'status.not_found': 'Nicht gefunden', 'status.failed': 'Fehler', 'status.declined': 'Abgelehnt',
 
     'book.abridged': 'Gekürzt', 'book.unabridged': 'Ungekürzt', 'book.by': 'von', 'book.narratedBy': 'gelesen von',

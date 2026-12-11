@@ -65,6 +65,25 @@ export function ownedParts(book, partsOf) {
   return null;
 }
 
+/**
+ * How many parts of a box ("Folgen 225-227") are in the library when some but not all are: requesting
+ * it downloads the whole box, the parts already there included. Null for a single part or none owned.
+ */
+export function partlyOwned(book, partsOf) {
+  for (const s of book.series || []) {
+    const m = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(String(s.seq || ''));
+    const owned = partsOf.get(seriesKey(s.title));
+    if (!m || !owned) continue;
+    const from = Number(m[1]);
+    const to = Number(m[2]);
+    if (to <= from || to - from + 1 > MAX_BOX_PARTS) continue;
+    let have = 0;
+    for (let n = from; n <= to; n++) if (owned.has(n)) have++;
+    if (have) return { have, total: to - from + 1 };
+  }
+  return null;
+}
+
 /** Status of a book for the interface: available in the library, or the state of its request. */
 export async function statusResolver({ strict = false } = {}) {
   const items = await absItems({ strict });
@@ -96,10 +115,12 @@ export async function statusResolver({ strict = false } = {}) {
     if (!abs) abs = ownedParts(book, partsOf);
     if (abs) return { state: 'available', absId: abs.id };
     const req = reqByAsin.get(book.asin);
+    // a request says more than "partly in the library"; without one, the parts already there are shown
+    const partly = () => { const p = partlyOwned(book, partsOf); return p ? { state: 'partial', ...p } : null; };
     // removed from Audiobookshelf: the book can be requested like any other (#124)
-    if (req && removed(req)) return null;
+    if (req && removed(req)) return partly();
     if (req && req.status !== 'declined') return { state: req.status, progress: req.progress || 0, requestId: req.id };
-    return null;
+    return partly();
   };
 }
 
