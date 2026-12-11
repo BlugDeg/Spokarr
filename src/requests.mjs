@@ -246,7 +246,10 @@ async function searchAndStart(req, guid) {
     }
   }
   const releases = await findReleases(req.book, req.searchTerm);
-  const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok);
+  // releases whose download already failed for this request (incomplete on the server, broken archive)
+  // are not taken again on their own; picked by hand they still are
+  const failed = new Set(req.failedGuids || []);
+  const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok && !failed.has(r.guid));
   const running = req.status === 'downloading' && req.download;
   // "Search again" on a stalled download has to try another release: sending the one that stalled again
   // only deletes what it already has and starts it over from 0 %
@@ -756,6 +759,29 @@ const savedProgress = new Map();
 export const savedProgressIds = () => [...savedProgress.keys()];
 // what of a download is worth a write of requests.json; progress, eta and the stall clock are not (#288)
 const persisted = (r) => JSON.stringify([r.status, r.message, r.path, r.absId, r.stalled, r.download, r.linkRetryAt]);
+// releases of one request that may fail before it stops and reports the failure
+export const MAX_FAILED_RELEASES = 5;
+const USENET_CLIENTS = new Set(['sab', 'nzbget']);
+
+/**
+ * A failed download is replaced by the next usable release that has not failed yet. Only when there is
+ * none does the request report the failure; it is then "not found" and searched again on the usual
+ * schedule, so a release posted later is still picked up.
+ */
+export async function replaceFailed(req) {
+  const failedTitle = req.release?.title || '';
+  const error = req.message?.params?.error || '';
+  log('Download failed, looking for another release:', req.book.title, '–', failedTitle, error ? `(${error})` : '');
+  try {
+    await startDownload(req);
+  } catch (e) {
+    log('Replacing the failed download failed:', req.book.title, e.message);
+  }
+  if (req.status === 'downloading') log('Failed download replaced:', req.book.title, '→', req.release?.title);
+  else notify('failed', req, { reasonKey: 'download_failed', detail: error });
+  await save.requests();
+}
+
 let recovered = false;
 let polling = false;
 let retryRun = null;
@@ -789,6 +815,8 @@ export async function poll() {
     // after another: 150 downloads held up the poll – and every other client's finished downloads – for
     // over half an hour. After one such failure its other downloads wait for the next poll (#283)
     const down = new Set();
+    // failed downloads that get another release once this poll is done
+    const replace = [];
     for (const req of active) {
       if (down.has(req.download.client)) continue;
       let st;
@@ -842,7 +870,14 @@ export async function poll() {
         req.status = 'failed';
         req.stalled = false;
         req.message = msg('download_failed', { error: st.message || '' });
-        notify('failed', req, { reasonKey: 'download_failed', detail: st.message || '' });
+        // A usenet post with missing articles fails in every client: remember the release and take the
+        // next usable one, as Sonarr and Radarr do. Only usenet: a torrent error is mostly local (disk
+        // full) and the same torrent works after Retry. Chaptarr handles its own failed downloads.
+        const guid = req.release?.guid;
+        if (guid && USENET_CLIENTS.has(req.download.client) && (req.failedGuids || []).length < MAX_FAILED_RELEASES) {
+          req.failedGuids = [...new Set([...(req.failedGuids || []), guid])];
+          replace.push(req);
+        } else notify('failed', req, { reasonKey: 'download_failed', detail: st.message || '' });
       } else if (st.state === 'done') {
         req.status = 'processing';
         req.progress = 100;
@@ -885,6 +920,8 @@ export async function poll() {
       await save.requests();
       for (const req of active) savedProgress.set(req.id, req.progress || 0);
     }
+    // in the background like the retries: a search can take a minute and must not hold up the poll
+    for (const req of replace) replaceFailed(req);
   } catch (e) {
     log('Download sync failed:', e.message);
   } finally {
