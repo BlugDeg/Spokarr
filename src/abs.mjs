@@ -1,6 +1,6 @@
 // Audiobookshelf: sign-in, library status, scan, match and tags
 import { state } from './store.mjs';
-import { cached, cleanTitle, fetchJson, firstAuthor, log, norm, trimUrl, uncache, UserError } from './util.mjs';
+import { cached, cleanTitle, fetchJson, firstAuthor, log, norm, seriesKey, trimUrl, uncache, UserError } from './util.mjs';
 
 const cfg = () => state.settings.abs;
 export const absEnabled = () => !!(cfg().url && cfg().apiKey);
@@ -144,6 +144,16 @@ const source = () => `${cfg().url}|${cfg().libraryId}|${cfg().libraryMount}`;
 export const absListKnown = () => lastGood?.from === source();
 
 /**
+ * The series of a minified library item ("Turbo Trupp #227", several joined by ", "), as series key and
+ * part number. Parts without a number are left out.
+ */
+export function seriesParts(seriesName) {
+  const out = [];
+  for (const m of String(seriesName || '').matchAll(/(.+?)\s+#(\d+)(?:\.\d+)?(?:,\s*|$)/g)) out.push({ key: seriesKey(m[1]), part: Number(m[2]) });
+  return out;
+}
+
+/**
  * One shared fetch of the whole library; callers that come while it runs get the same one. Cached per
  * source: a fetch still running when the settings change belongs to the old library, and callers after
  * the change must not join it (#285). uncache('abs:items') and uncache('abs:') still clear it.
@@ -165,6 +175,7 @@ function loadItems(from) {
         asin: i.media?.metadata?.asin || '',
         key: norm(cleanTitle(i.media?.metadata?.title || '')),
         author: norm(firstAuthor(i.media?.metadata?.authorName) || i.media?.metadata?.authors?.[0]?.name || authorFromPath(i.path)),
+        series: seriesParts(i.media?.metadata?.seriesName),
       }));
       // an answer for a library that is no longer configured does not replace the current one's
       if (from === source()) { lastGood = { from, items }; failed = null; }
