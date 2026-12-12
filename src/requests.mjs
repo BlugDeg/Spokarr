@@ -2,16 +2,16 @@
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
-import { absAddTags, absEnabled, absImproveChapters, absItems, absListKnown, absMatch, absScan } from './abs.mjs';
+import { absAddTags, absEnabled, absImproveChapters, absItems, absListKnown, absMatch, absScan, absSetTitle } from './abs.mjs';
 import { contentLanguage, getBook, region } from './audible.mjs';
 import { findReleases, searchesChaptarr } from './indexers.mjs';
 import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload } from './downloads.mjs';
 import { chaptarrEnabled, chaptarrGrab, chaptarrSearchAgain, sendToChaptarr } from './chaptarr.mjs';
 import { libraryTitle } from './util.mjs';
-import { currentTemplate, folderParts, libraryPath } from './naming.mjs';
+import { currentTemplate, DEFAULT_FOLDER_TEMPLATE, folderParts, libraryPath } from './naming.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, displayTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
+import { cleanTitle, displayTitle, episodeName, firstAuthor, fitBytes, radioPlayPart, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -591,10 +591,15 @@ export async function flattenSingleFolder(dest) {
 
 async function importDownload(req, storage, keepSource) {
   const book = req.book;
-  const authors = realAuthors(book.authors);
+  const radio = book.manual || state.settings.general.seriesFolders !== true ? null : radioPlayPart(book);
+  const authors = radio ? [radio.series] : realAuthors(book.authors);
   // folder names from the library folder template (default "{author}/{title}"), each within the 255-byte
-  // limit with room for a " (12)" suffix
-  const names = folderParts(currentTemplate(state.settings), book);
+  // limit with room for a " (12)" suffix. A radio-play part goes to "<series>/Folge NN" whatever the
+  // template says: it has no value for the series as author or for the episode name, read from the
+  // files below
+  const names = radio
+    ? folderParts(DEFAULT_FOLDER_TEMPLATE, { ...book, authors, title: `Folge ${String(radio.part).padStart(2, '0')}` })
+    : folderParts(currentTemplate(state.settings), book);
   // With more than two levels, a folder above the book that is a book folder itself gets a suffix: with
   // "{author}/{series}/{title}", the series "Foundation" would otherwise land inside the standalone book
   // "Foundation", and Audiobookshelf could take both for one book. Author/Title (the
@@ -646,9 +651,19 @@ async function importDownload(req, storage, keepSource) {
       if (isJunk(f)) await fs.rm(path.join(dest, f), { force: true });
     }
   }
+  // a radio-play part is named after its episode, read from the release's file names
+  let shownTitle = libraryTitle(book.title);
+  if (radio) {
+    const ep = episodeName((await fs.readdir(dest)).sort());
+    shownTitle = ep ? `Folge ${radio.part}: ${ep}` : `Folge ${radio.part}`;
+    const named = ep ? path.join(path.dirname(dest), fitBytes(safeName(`${path.basename(dest)} - ${ep}`), 240)) : dest;
+    if (named !== dest && !fss.existsSync(named)) { await fs.rename(dest, named); dest = named; }
+    // Audiobookshelf's Audible match sets title and author back: applied again after it (linkInAbs)
+    req.libraryMeta = { title: shownTitle, author: radio.series };
+  }
   // Audiobookshelf metadata file, read on scan
   const meta = {
-    title: libraryTitle(book.title), subtitle: book.subtitle || null, authors, narrators: book.narrators,
+    title: shownTitle, subtitle: book.subtitle || null, authors, narrators: book.narrators,
     series: book.series.map((s) => (s.seq ? `${s.title} #${s.seq}` : s.title)), genres: book.genres,
     publishedYear: (book.release || '').slice(0, 4) || null, publisher: book.publisher || null,
     description: book.summary || null, asin: book.manual ? null : book.asin, language: book.language || null,
@@ -703,6 +718,7 @@ async function linkInAbs(req, tries = 24, { scan = true } = {}) {
       // A manual book is exactly the edition that is no longer on Audible: matching it would overwrite
       // narrator and runtime with the current edition, so its own metadata.json stays authoritative.
       if (!req.book?.manual) await absMatch(item.id, req.asin, region().abs).catch(() => false);
+      if (req.libraryMeta) await absSetTitle(item.id, req.libraryMeta).catch((e) => log('Setting the title failed:', e.message));
       if (!linkCurrent(req, dir)) return false;
       const chapters = await absImproveChapters(item.id, req.book?.manual ? null : req.asin, state.settings.general.region).catch((e) => `error ${e.message}`);
       if (chapters !== 'kept') (String(chapters).startsWith('error') ? logWarn : log)('Chapters', req.book.title, '→', chapters);

@@ -252,6 +252,13 @@ export async function absMatch(itemId, asin, provider) {
   });
   return r.ok;
 }
+/** Title and author of an item, e.g. after an Audible match replaced a radio play's own naming. */
+export async function absSetTitle(itemId, { title, author }) {
+  const r = await fetch(`${cfg().url}/api/items/${itemId}/media`, {
+    method: 'PATCH', headers: headers(), body: JSON.stringify({ metadata: { title, authors: [{ name: author }] } }),
+  });
+  return r.ok;
+}
 export async function absAddTags(itemId, tags) {
   const item = await fetchJson(`${cfg().url}/api/items/${itemId}`, { headers: headers() });
   const merged = [...new Set([...(item.media?.tags || []), ...tags])];
