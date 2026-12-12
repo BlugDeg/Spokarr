@@ -139,7 +139,7 @@ function general() {
       ${toggle('autoApprove', g.defaultPermissions.autoApprove, t('perm.autoApprove'), t('perm.autoApproveHint'))}
       ${toggle('manageRequests', g.defaultPermissions.manageRequests, t('perm.manageRequests'), t('perm.manageRequestsHint'))}`, t('settings.defaultsHint'))}
     ${section(t('settings.matching'), toggle('requireAuthor', g.requireAuthor === true, t('settings.requireAuthor'), t('settings.requireAuthorHint')))}
-    ${section(t('settings.abs'), toggle('tagRequester', g.tagRequester, t('settings.tagRequester'), t('settings.tagRequesterHint')))}
+    ${section(t('settings.abs'), toggle('tagRequester', g.tagRequester, t('settings.tagRequester'), t('settings.tagRequesterHint')) + toggle('seriesFolders', g.seriesFolders === true, t('settings.seriesFolders'), t('settings.seriesFoldersHint')))}
     ${section(t('settings.app'), `
       <div class="grid-2">${field(t('settings.appUrl'), text('appUrl', g.appUrl, 'type="url" placeholder="https://spokarr.example.com"'), t('settings.appUrlHint'))}
       ${field(t('settings.stallHours'), text('stallHours', g.stallHours ?? 6, 'type="number" min="1" max="168"'), t('settings.stallHoursHint'))}
@@ -164,7 +164,7 @@ function bindGeneral() {
       try {
         await save({ general: {
           region: f.region.value, contentLanguage: f.contentLanguage.value, tagRequester: f.tagRequester.checked,
-          appUrl: f.appUrl.value, stallHours: Number(f.stallHours.value), retryHours: Number(f.retryHours.value), updateCheck: f.updateCheck.checked, requireAuthor: f.requireAuthor.checked,
+          appUrl: f.appUrl.value, stallHours: Number(f.stallHours.value), retryHours: Number(f.retryHours.value), updateCheck: f.updateCheck.checked, requireAuthor: f.requireAuthor.checked, seriesFolders: f.seriesFolders.checked,
           discoverRows: [...rows.querySelectorAll('.row-edit')].map((r) => Object.fromEntries([...r.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value]))),
           discoverGenres: readGenres(f.discoverGenres.value, data.general.discoverGenres, genres || []),
           hiddenGenres: readGenres(f.hiddenGenres.value, data.general.hiddenGenres, genres || []),
