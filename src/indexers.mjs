@@ -4,7 +4,7 @@ import { chaptarrEnabled, chaptarrReleases } from './chaptarr.mjs';
 import { clientFor } from './downloads.mjs';
 import { volumeOf } from './util.mjs';
 import { state } from './store.mjs';
-import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, LATIN_FOLD, log, norm, trimUrl, UserError, WORD_SEP } from './util.mjs';
+import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, LATIN_FOLD, log, norm, radioPlayPart, trimUrl, UserError, WORD_SEP } from './util.mjs';
 
 function parseNewznab(xml) {
   const items = [];
@@ -252,6 +252,9 @@ export function scoreRelease(book, rel) {
   } else {
     const relVol = wantVol == null ? null : volumeOf(rel.title) ?? bareVolume(rel.title, ownNumbers);
     if (relVol != null && relVol !== wantVol) { s -= 50; minus.push('wrong_volume'); }
+    // A radio-play part whose title is only the series name: a release naming no part at all cannot be
+    // told apart from the other parts, or from a song single of the series ("Titel-Song")
+    else if (relVol == null && radioPlayPart(book)) { s -= 30; minus.push('no_volume'); }
   }
 
   const authWords = book.authors.flatMap((x) => norm(x).split(' ')).filter((w) => w.length > 2);
@@ -324,7 +327,7 @@ export function scoreRelease(book, rel) {
   // name it is most likely the current edition – shown, but never picked automatically
   const narratorMissing = book.requireNarrator && !plus.includes('narrator');
   if (narratorMissing) minus.push('narrator_missing');
-  return { score: s, ok: hit >= 0.75 && s >= 50 && !minus.includes('wrong_language') && !minus.includes('wrong_volume') && !minus.includes('no_seeders') && !narratorMissing && !authorMissing, minus, plus };
+  return { score: s, ok: hit >= 0.75 && s >= 50 && !minus.includes('wrong_language') && !minus.includes('wrong_volume') && !minus.includes('no_volume') && !minus.includes('no_seeders') && !narratorMissing && !authorMissing, minus, plus };
 }
 
 /**
@@ -400,10 +403,10 @@ export async function findReleases(book, term = '') {
     // write the number their own way ("Hoerspiel 01", "_01_", "Folge 1"), and the title with its
     // number in it finds only some of them. The series name alone finds the rest; scoring keeps the
     // right part. Two, so that a broken download has a replacement.
-    const series = seriesOfPart(book);
-    if (series && norm(series) !== norm(base) && !errors.some((e) => e?.code === 'prowlarr_timeout') && scored().filter((r) => r.ok).length < 2) {
-      log('Searching the series name:', series);
-      await run([series]);
+    const names = [...new Set([seriesOfPart(book), radioPlayPart(book)?.series].filter(Boolean))].filter((x) => norm(x) !== norm(base));
+    if (names.length && !errors.some((e) => e?.code === 'prowlarr_timeout') && scored().filter((r) => r.ok).length < 2) {
+      log('Searching the series name:', names.join(' / '));
+      await run(names);
     }
   }
   if (!seen.size && errors.length) throw errors[0];
