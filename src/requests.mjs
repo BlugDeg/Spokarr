@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
-import { absAddTags, absEnabled, absImproveChapters, absItems, absListKnown, absMatch, absScan } from './abs.mjs';
+import { absAddTags, absEnabled, absImproveChapters, absItems, absListKnown, absMatch, absScan, absSetTitle } from './abs.mjs';
 import { contentLanguage, getBook, region } from './audible.mjs';
 import { findReleases, searchesChaptarr } from './indexers.mjs';
 import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload } from './downloads.mjs';
@@ -10,7 +10,7 @@ import { chaptarrEnabled, chaptarrGrab, chaptarrSearchAgain, sendToChaptarr } fr
 import { libraryTitle } from './util.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, displayTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
+import { cleanTitle, displayTitle, episodeName, firstAuthor, fitBytes, radioPlayPart, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -583,10 +583,11 @@ export async function flattenSingleFolder(dest) {
 
 async function importDownload(req, storage, keepSource) {
   const book = req.book;
-  const authors = realAuthors(book.authors);
+  const radio = book.manual || state.settings.general.seriesFolders !== true ? null : radioPlayPart(book);
+  const authors = radio ? [radio.series] : realAuthors(book.authors);
   // folder names within the 255-byte limit, with room for a " (12)" suffix
   const author = fitBytes(safeName(authors[0] || 'Unknown'), 240);
-  const title = fitBytes(safeName(cleanTitle(book.title)), 240);
+  const title = radio ? `Folge ${String(radio.part).padStart(2, '0')}` : fitBytes(safeName(cleanTitle(book.title)), 240);
   let dest = path.join(LIBRARY_DIR, author, title);
   for (let i = 2; fss.existsSync(dest); i++) dest = path.join(LIBRARY_DIR, author, `${title} (${i})`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
@@ -626,9 +627,19 @@ async function importDownload(req, storage, keepSource) {
       if (JUNK.test(f)) await fs.rm(path.join(dest, f), { force: true });
     }
   }
+  // a radio-play part is named after its episode, read from the release's file names
+  let shownTitle = libraryTitle(book.title);
+  if (radio) {
+    const ep = episodeName((await fs.readdir(dest)).sort());
+    shownTitle = ep ? `Folge ${radio.part}: ${ep}` : `Folge ${radio.part}`;
+    const named = ep ? path.join(path.dirname(dest), fitBytes(safeName(`${path.basename(dest)} - ${ep}`), 240)) : dest;
+    if (named !== dest && !fss.existsSync(named)) { await fs.rename(dest, named); dest = named; }
+    // Audiobookshelf's Audible match sets title and author back: applied again after it (linkInAbs)
+    req.libraryMeta = { title: shownTitle, author: radio.series };
+  }
   // Audiobookshelf metadata file, read on scan
   const meta = {
-    title: libraryTitle(book.title), subtitle: book.subtitle || null, authors, narrators: book.narrators,
+    title: shownTitle, subtitle: book.subtitle || null, authors, narrators: book.narrators,
     series: book.series.map((s) => (s.seq ? `${s.title} #${s.seq}` : s.title)), genres: book.genres,
     publishedYear: (book.release || '').slice(0, 4) || null, publisher: book.publisher || null,
     description: book.summary || null, asin: book.manual ? null : book.asin, language: book.language || null,
@@ -683,6 +694,7 @@ async function linkInAbs(req, tries = 24, { scan = true } = {}) {
       // A manual book is exactly the edition that is no longer on Audible: matching it would overwrite
       // narrator and runtime with the current edition, so its own metadata.json stays authoritative.
       if (!req.book?.manual) await absMatch(item.id, req.asin, region().abs).catch(() => false);
+      if (req.libraryMeta) await absSetTitle(item.id, req.libraryMeta).catch((e) => log('Setting the title failed:', e.message));
       if (!linkCurrent(req, dir)) return false;
       const chapters = await absImproveChapters(item.id, req.book?.manual ? null : req.asin, state.settings.general.region).catch((e) => `error ${e.message}`);
       if (chapters !== 'kept') (String(chapters).startsWith('error') ? logWarn : log)('Chapters', req.book.title, '→', chapters);

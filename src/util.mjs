@@ -263,3 +263,24 @@ export function displayTitle(b) {
   const numbered = /\b(?:band|folge|teil)\s*\d+\s*$/i.test(String(b.subtitle || '')) && coreWords.filter((w) => seriesWords.includes(w)).length >= 2;
   return onlySeries || numbered ? `${core} – Folge ${Number(s.seq)}` : title;
 }
+
+/**
+ * A numbered radio-play part whose Audible title does not tell the parts apart (see displayTitle):
+ * its series name as shown and its part number, else null. Such parts go to the library as
+ * "<series>/Folge NN - <episode>" with the series as author, so a series is one folder and one author
+ * in Audiobookshelf, not split by whichever writer Audible lists for a part.
+ */
+export function radioPlayPart(b) {
+  const shown = displayTitle(b);
+  const m = /^(.*) – Folge (\d+)$/.exec(shown);
+  return shown !== String(b?.title || '') && m ? { series: m[1], part: Number(m[2]) } : null;
+}
+
+/** The episode's own name from the release's file names ("02 - Kapitel 01_ Das Kiesel-Team.mp3"). */
+export function episodeName(files) {
+  for (const f of files || []) {
+    const m = /kapitel\s*0*1\s*[_:\-–]\s*(.+?)\s*(?:\(folge \d+\))?\.(?:mp3|m4a|m4b|flac|ogg|opus|aac)$/i.exec(f);
+    if (m && m[1].trim()) return m[1].trim();
+  }
+  return '';
+}
