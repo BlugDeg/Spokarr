@@ -121,6 +121,7 @@ img { display: block; }
 .b-available { background: var(--green); color: #052e14; --dot: var(--green); }
 .b-downloading { background: var(--accent); color: #fff; --dot: #818cf8; }
 .b-processing { background: var(--accent-2); color: #fff; --dot: #a78bfa; }
+.b-partial { background: var(--amber); color: #3a2300; --dot: var(--amber); }
 .b-not_found { background: var(--amber); color: #3a2300; --dot: var(--amber); }
 .b-failed { background: var(--red); color: #fff; --dot: var(--red); }
 .b-type { background: rgba(255,255,255,.1); color: #dfe4ef; }

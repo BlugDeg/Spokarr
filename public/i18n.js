@@ -43,7 +43,7 @@ const dict = {
     'search.results': 'found', 'discover.sort': 'Sort', 'sort.popular': 'Most popular', 'sort.hot': 'Current bestsellers', 'sort.new': 'Newest first', 'sort.rating': 'Best rated',
     'sort.title': 'Title A–Z', 'sort.old': 'Oldest first', 'sort.long': 'Longest first',
 
-    'status.available': 'Available', 'status.pending': 'Pending approval', 'status.downloading': 'Downloading',
+    'status.available': 'Available', 'status.partial': 'Partly there', 'book.partialNote': '{have} of {total} parts are already in Audiobookshelf. A request downloads the whole box, those included.', 'status.pending': 'Pending approval', 'status.downloading': 'Downloading',
     'status.processing': 'Importing', 'status.not_found': 'Not found', 'status.failed': 'Failed', 'status.declined': 'Declined',
 
     'book.abridged': 'Abridged', 'book.unabridged': 'Unabridged', 'book.by': 'by', 'book.narratedBy': 'narrated by',
@@ -58,7 +58,7 @@ const dict = {
     'rel.searching': 'Searching your indexers…', 'rel.none': 'No results on your indexers.', 'rel.noneTerm': 'No results for this search term.', 'rel.term': 'Search term', 'rel.searchBtn': 'Search', 'rel.download': 'Download',
     'rel.plus.narrator': 'Narrator in name', 'rel.plus.author': 'Author in name', 'rel.minus.author_missing': 'Author not named', 'rel.plus.language': 'Language matches', 'rel.plus.unabridged': 'Unabridged',
     'rel.minus.title_mismatch': 'Title does not match', 'rel.minus.wrong_language': 'Different language',
-    'rel.minus.wrong_volume': 'Another volume of the series',
+    'rel.minus.wrong_volume': 'Another volume of the series', 'rel.minus.no_volume': 'Names no part number',
     'rel.minus.drama': 'Dramatization, not a reading', 'rel.minus.abridged': 'Abridged edition',
     'rel.minus.too_small': 'Too small for the length', 'rel.minus.too_large': 'Unusually large',
 
@@ -220,7 +220,7 @@ const dict = {
     'err.qbit_rejected': 'qBittorrent rejected the torrent.', 'err.qbit_error': 'qBittorrent reported an error ({status}).',
     'err.prowlarr_incomplete': 'URL and API key are required.', 'err.prowlarr_unreachable': 'Prowlarr is not reachable at {url}.', 'err.prowlarr_timeout': 'Prowlarr did not answer the search within {s} s – one of its indexers is too slow. Check the indexers in Prowlarr.',
     'err.prowlarr_bad_key': 'Prowlarr rejected the API key.',
-    'settings.notifications': 'Notifications', 'settings.app': 'Spokarr', 'settings.matching': 'Release selection', 'settings.requireAuthor': 'Author must be in the release name', 'settings.requireAuthorHint': 'Only releases that name the author are downloaded automatically. Always applies to short titles (one or two words such as “The Knot”). Many releases, especially German usenet ones, leave the author out – they are still listed and can be picked by hand.',
+    'settings.notifications': 'Notifications', 'settings.app': 'Spokarr', 'settings.matching': 'Release selection', 'settings.seriesFolders': 'Radio-play series in one folder', 'settings.seriesFoldersHint': 'Numbered parts whose titles are only the series name go to “Series/Folge 07 - Episode”, with the series as author. Otherwise they are filed under their first author.', 'settings.requireAuthor': 'Author must be in the release name', 'settings.requireAuthorHint': 'Only releases that name the author are downloaded automatically. Always applies to short titles (one or two words such as “The Knot”). Many releases, especially German usenet ones, leave the author out – they are still listed and can be picked by hand.',
     'settings.appUrl': 'Spokarr address', 'settings.appUrlHint': 'Used for links in notifications, e.g. https://spokarr.example.com. Optional.',
     'settings.stallHours': 'Stalled after (hours)', 'settings.stallHoursHint': 'A download without progress for this long is marked as stalled and reported. Queued or paused downloads do not count.',
     'settings.notifyLanguage': 'Language of notifications', 'settings.notifyLanguageHint': 'Applies to all channels.',
@@ -305,7 +305,7 @@ const dict = {
     'search.results': 'Treffer', 'discover.sort': 'Sortierung', 'sort.popular': 'Beliebteste', 'sort.hot': 'Aktuelle Bestseller', 'sort.new': 'Neueste zuerst', 'sort.rating': 'Beste Bewertung',
     'sort.title': 'Titel A–Z', 'sort.old': 'Älteste zuerst', 'sort.long': 'Längste zuerst',
 
-    'status.available': 'Verfügbar', 'status.pending': 'Wartet auf Freigabe', 'status.downloading': 'Lädt',
+    'status.available': 'Verfügbar', 'status.partial': 'Teilweise da', 'book.partialNote': '{have} von {total} Folgen sind schon in Audiobookshelf. Eine Anfrage lädt die ganze Box, diese also noch einmal.', 'status.pending': 'Wartet auf Freigabe', 'status.downloading': 'Lädt',
     'status.processing': 'Wird einsortiert', 'status.not_found': 'Nicht gefunden', 'status.failed': 'Fehler', 'status.declined': 'Abgelehnt',
 
     'book.abridged': 'Gekürzt', 'book.unabridged': 'Ungekürzt', 'book.by': 'von', 'book.narratedBy': 'gelesen von',
@@ -320,7 +320,7 @@ const dict = {
     'rel.searching': 'Suche bei den Indexern …', 'rel.none': 'Keine Treffer bei den Indexern.', 'rel.noneTerm': 'Keine Treffer für diesen Suchbegriff.', 'rel.term': 'Suchbegriff', 'rel.searchBtn': 'Suchen', 'rel.download': 'Laden',
     'rel.plus.narrator': 'Sprecher im Namen', 'rel.plus.author': 'Autor im Namen', 'rel.minus.author_missing': 'Autor nicht genannt', 'rel.plus.language': 'Sprache passt', 'rel.plus.unabridged': 'Ungekürzt',
     'rel.minus.title_mismatch': 'Titel passt nicht', 'rel.minus.wrong_language': 'Andere Sprache',
-    'rel.minus.wrong_volume': 'Anderer Teil der Reihe',
+    'rel.minus.wrong_volume': 'Anderer Teil der Reihe', 'rel.minus.no_volume': 'Keine Folgennummer im Namen',
     'rel.minus.drama': 'Hörspiel statt Lesung', 'rel.minus.abridged': 'Gekürzte Fassung',
     'rel.minus.too_small': 'Zu klein für die Länge', 'rel.minus.too_large': 'Ungewöhnlich gross',
 
@@ -482,7 +482,7 @@ const dict = {
     'err.qbit_rejected': 'qBittorrent hat den Torrent abgelehnt.', 'err.qbit_error': 'qBittorrent meldet einen Fehler ({status}).',
     'err.prowlarr_incomplete': 'URL und API-Schlüssel sind nötig.', 'err.prowlarr_unreachable': 'Prowlarr ist unter {url} nicht erreichbar.', 'err.prowlarr_timeout': 'Prowlarr hat die Suche nicht innert {s} s beantwortet – einer seiner Indexer ist zu langsam. Bitte die Indexer in Prowlarr prüfen.',
     'err.prowlarr_bad_key': 'Prowlarr hat den API-Schlüssel abgelehnt.',
-    'settings.notifications': 'Benachrichtigungen', 'settings.app': 'Spokarr', 'settings.matching': 'Release-Auswahl', 'settings.requireAuthor': 'Autor muss im Release-Namen stehen', 'settings.requireAuthorHint': 'Nur Releases, die den Autor nennen, werden automatisch geladen. Bei kurzen Titeln (ein oder zwei Wörter wie «Momo») gilt das immer. Viele Releases, gerade deutsche im Usenet, lassen den Autor weg – sie stehen trotzdem in der Liste und lassen sich von Hand wählen.',
+    'settings.notifications': 'Benachrichtigungen', 'settings.app': 'Spokarr', 'settings.matching': 'Release-Auswahl', 'settings.seriesFolders': 'Hörspielreihen in einem Ordner', 'settings.seriesFoldersHint': 'Nummerierte Folgen, deren Titel nur der Reihenname ist, landen unter „Reihe/Folge 07 - Episode“, mit der Reihe als Autor. Sonst werden sie unter ihrem ersten Autor abgelegt.', 'settings.requireAuthor': 'Autor muss im Release-Namen stehen', 'settings.requireAuthorHint': 'Nur Releases, die den Autor nennen, werden automatisch geladen. Bei kurzen Titeln (ein oder zwei Wörter wie «Momo») gilt das immer. Viele Releases, gerade deutsche im Usenet, lassen den Autor weg – sie stehen trotzdem in der Liste und lassen sich von Hand wählen.',
     'settings.appUrl': 'Adresse von Spokarr', 'settings.appUrlHint': 'Für Links in Benachrichtigungen, z. B. https://spokarr.example.com. Optional.',
     'settings.stallHours': 'Hängt nach (Stunden)', 'settings.stallHoursHint': 'Ein Download ohne Fortschritt während dieser Zeit gilt als hängend und wird gemeldet. Wartende oder pausierte Downloads zählen nicht.',
     'settings.notifyLanguage': 'Sprache der Benachrichtigungen', 'settings.notifyLanguageHint': 'Gilt für alle Kanäle.',

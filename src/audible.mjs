@@ -82,7 +82,12 @@ export function hiddenByGenre(book, hidden = state.settings.general.hiddenGenres
   return book.categories.some((c) => { const have = segKey(c); return keys.some((k) => have.includes(k)); });
 }
 
+// Audible's id of each series seen in an answer, by series key: a series has no search filter of its own,
+// but its id lists every part (relationships), whatever the series is called
+const SERIES_IDS = new Map();
+
 export function mapProduct(p) {
+  for (const s of p.series || []) if (s.asin && s.title) SERIES_IDS.set(seriesKey(s.title), s.asin);
   return {
     asin: p.asin,
     title: p.title || '',
@@ -92,7 +97,7 @@ export function mapProduct(p) {
     minutes: p.runtime_length_min || 0,
     abridged: p.format_type === 'abridged',
     release: p.release_date || p.issue_date || '',
-    series: (p.series || []).map((s) => ({ title: s.title, seq: s.sequence || '' })),
+    series: (p.series || []).map((s) => ({ title: s.title, seq: s.sequence || '', ...(s.asin ? { asin: s.asin } : {}) })),
     cover: p.product_images?.['1024'] || p.product_images?.['500'] || '',
     coverSmall: p.product_images?.['500'] || p.product_images?.['1024'] || '',
     language: p.language || '',
@@ -347,6 +352,30 @@ export async function browseGenre(genre, { q = '', sort = 'popular', limit = 150
   });
 }
 
+/** Every part of a series by Audible's series id, in the content language. */
+async function seriesMembers(id) {
+  return cached(`series:${state.settings.general.region}:${contentLanguage()}:${id}`, 6 * 3600e3, async () => {
+    const u = new URL(`${base()}/${encodeURIComponent(id)}`);
+    u.searchParams.set('response_groups', 'relationships');
+    const d = await audibleFetch(u, { headers: { Accept: 'application/json' } });
+    const asins = (d.product?.relationships || []).filter((r) => r.relationship_type === 'series').map((r) => r.asin).filter(Boolean);
+    const out = [];
+    const lang = contentLanguage();
+    for (let i = 0; i < asins.length; i += 40) {
+      const q = new URL(base());
+      q.searchParams.set('asins', asins.slice(i, i + 40).join(','));
+      q.searchParams.set('response_groups', RG);
+      q.searchParams.set('image_sizes', '500,1024');
+      const got = await audibleFetch(q, { headers: { Accept: 'application/json' } });
+      for (const p of got.products || []) {
+        if (!p.title || (p.content_delivery_type && !BOOK_TYPES.has(p.content_delivery_type)) || p.language !== lang) continue;
+        out.push(mapProduct(p));
+      }
+    }
+    return out;
+  });
+}
+
 export async function getBook(asin) {
   return cached(`book:${state.settings.general.region}:${asin}`, 6 * 3600e3, async () => {
     const u = new URL(`${base()}/${encodeURIComponent(asin)}`);
@@ -482,6 +511,21 @@ export async function listBy(kind, name, { limit = 100, sort = 'popular', newest
           items.push(b);
         }
         if (got.pageSize < 50) break; // the last page, not merely one without a title in the language
+      }
+      // The keyword search misses series whose name is not in the parts' titles ("Funkel Fuchs [German
+      // Edition]" for "Marvels Funkel Fuchs und seine fantastischen Freunde"): the series' own list of parts
+      // fills in what it did not find. The name without brackets is tried to learn the series' id.
+      if (!SERIES_IDS.has(key)) {
+        const plainName = value.replace(/\s*[[(][^\])]*[\])]\s*/g, ' ').trim();
+        if (plainName && plainName !== value) await searchAudible({ keywords: plainName, num_results: 50 }, { languageOnly: true }).catch(() => []);
+      }
+      const id = SERIES_IDS.get(key);
+      if (id && items.length < limit) {
+        for (const b of await seriesMembers(id).catch((e) => { log('Series parts failed:', value, e.message); return []; })) {
+          if (!b.asin || seen.has(b.asin) || !partOf(b)) continue;
+          seen.add(b.asin);
+          items.push(b);
+        }
       }
       // collected in best-seller order: that is "popular" (#110)
       if (sort === 'popular' && !newest) return items.slice(0, limit);

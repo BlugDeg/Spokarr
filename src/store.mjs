@@ -88,6 +88,8 @@ function settingsFromEnv() {
       stallHours: 6,
       updateCheck: env.UPDATE_CHECK !== 'false',
       requireAuthor: false,
+      // numbered radio plays whose titles do not tell the parts apart: "<series>/Folge NN - <episode>"
+      seriesFolders: false,
       // search approved requests without a good release again every n hours (0 = off)
       retryHours: env.RETRY_HOURS !== undefined && env.RETRY_HOURS !== '' ? Number(env.RETRY_HOURS) : 12,
     },

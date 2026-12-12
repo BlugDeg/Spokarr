@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
-import { absAddTags, absEnabled, absImproveChapters, absItems, absListKnown, absMatch, absScan } from './abs.mjs';
+import { absAddTags, absEnabled, absImproveChapters, absItems, absListKnown, absMatch, absScan, absSetTitle } from './abs.mjs';
 import { contentLanguage, getBook, region } from './audible.mjs';
 import { findReleases, searchesChaptarr } from './indexers.mjs';
 import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload } from './downloads.mjs';
@@ -10,7 +10,7 @@ import { chaptarrEnabled, chaptarrGrab, chaptarrSearchAgain, sendToChaptarr } fr
 import { libraryTitle } from './util.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
+import { cleanTitle, displayTitle, episodeName, firstAuthor, fitBytes, radioPlayPart, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -26,7 +26,7 @@ export function publicRequest(r) {
     nextSearch: nextSearchAt(r) ? new Date(nextSearchAt(r)).toISOString() : null, source: r.source || null,
     release: r.release ? { title: r.release.title, size: r.release.size, indexer: r.release.indexer, protocol: r.release.protocol || 'usenet' } : null,
     chosen: r.status === 'pending' && r.chosenGuid ? r.chosen || null : null,
-    book: r.book, absId: r.absId || null,
+    book: r.book ? { ...r.book, displayTitle: displayTitle(r.book) } : r.book, absId: r.absId || null,
     requestedBy: u ? { id: u.id, username: u.username } : null,
     decidedBy: a ? { id: a.id, username: a.username } : null,
   };
@@ -43,6 +43,47 @@ function removedCheck(items) {
   return (req) => req.status === 'available' && !!req.absId && !ids.has(req.absId);
 }
 
+// a box of more parts than this is a collection, not a box of a few episodes
+const MAX_BOX_PARTS = 12;
+
+/**
+ * The library item of a series part, or of the first part of a box ("Folgen 225-227"), when every
+ * part it holds is in the library under the same series. Null otherwise.
+ */
+export function ownedParts(book, partsOf) {
+  for (const s of book.series || []) {
+    const m = /^\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*$/.exec(String(s.seq || ''));
+    const owned = partsOf.get(seriesKey(s.title));
+    if (!m || !owned) continue;
+    const from = Number(m[1]);
+    const to = Number(m[2] || m[1]);
+    if (to < from || to - from + 1 > MAX_BOX_PARTS) continue;
+    let all = true;
+    for (let n = from; n <= to && all; n++) all = owned.has(n);
+    if (all) return owned.get(from);
+  }
+  return null;
+}
+
+/**
+ * How many parts of a box ("Folgen 225-227") are in the library when some but not all are: requesting
+ * it downloads the whole box, the parts already there included. Null for a single part or none owned.
+ */
+export function partlyOwned(book, partsOf) {
+  for (const s of book.series || []) {
+    const m = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/.exec(String(s.seq || ''));
+    const owned = partsOf.get(seriesKey(s.title));
+    if (!m || !owned) continue;
+    const from = Number(m[1]);
+    const to = Number(m[2]);
+    if (to <= from || to - from + 1 > MAX_BOX_PARTS) continue;
+    let have = 0;
+    for (let n = from; n <= to; n++) if (owned.has(n)) have++;
+    if (have) return { have, total: to - from + 1 };
+  }
+  return null;
+}
+
 /** Status of a book for the interface: available in the library, or the state of its request. */
 export async function statusResolver({ strict = false } = {}) {
   const items = await absItems({ strict });
@@ -54,6 +95,13 @@ export async function statusResolver({ strict = false } = {}) {
     .filter((i) => i.key && i.author && !i.asin)
     .map((i) => [`${i.key}|${i.author}`, i]));
   const reqByAsin = new Map(state.requests.map((r) => [r.asin, r]));
+  // Parts of a series in the library without an ASIN ("Turbo Trupp #227"): Audible sells some radio-play
+  // series only in boxes ("225-227"), so neither the ASIN nor the title of the box is in the library
+  const partsOf = new Map();
+  for (const i of items) if (!i.asin) for (const s of i.series || []) {
+    if (!partsOf.has(s.key)) partsOf.set(s.key, new Map());
+    partsOf.get(s.key).set(s.part, i);
+  }
   const removed = removedCheck(items);
   return (book) => {
     let abs = byAsin.get(book.asin);
@@ -64,12 +112,15 @@ export async function statusResolver({ strict = false } = {}) {
         if (author && (abs = byTitleAuthor.get(`${key}|${author}`))) break;
       }
     }
+    if (!abs) abs = ownedParts(book, partsOf);
     if (abs) return { state: 'available', absId: abs.id };
     const req = reqByAsin.get(book.asin);
+    // a request says more than "partly in the library"; without one, the parts already there are shown
+    const partly = () => { const p = partlyOwned(book, partsOf); return p ? { state: 'partial', ...p } : null; };
     // removed from Audiobookshelf: the book can be requested like any other (#124)
-    if (req && removed(req)) return null;
+    if (req && removed(req)) return partly();
     if (req && req.status !== 'declined') return { state: req.status, progress: req.progress || 0, requestId: req.id };
-    return null;
+    return partly();
   };
 }
 
@@ -246,7 +297,10 @@ async function searchAndStart(req, guid) {
     }
   }
   const releases = await findReleases(req.book, req.searchTerm);
-  const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok);
+  // releases whose download already failed for this request (incomplete on the server, broken archive)
+  // are not taken again on their own; picked by hand they still are
+  const failed = new Set(req.failedGuids || []);
+  const rel = guid ? releases.find((r) => r.guid === guid) : releases.find((r) => r.ok && !failed.has(r.guid));
   const running = req.status === 'downloading' && req.download;
   // "Search again" on a stalled download has to try another release: sending the one that stalled again
   // only deletes what it already has and starts it over from 0 %
@@ -529,10 +583,11 @@ export async function flattenSingleFolder(dest) {
 
 async function importDownload(req, storage, keepSource) {
   const book = req.book;
-  const authors = realAuthors(book.authors);
+  const radio = book.manual || state.settings.general.seriesFolders !== true ? null : radioPlayPart(book);
+  const authors = radio ? [radio.series] : realAuthors(book.authors);
   // folder names within the 255-byte limit, with room for a " (12)" suffix
   const author = fitBytes(safeName(authors[0] || 'Unknown'), 240);
-  const title = fitBytes(safeName(cleanTitle(book.title)), 240);
+  const title = radio ? `Folge ${String(radio.part).padStart(2, '0')}` : fitBytes(safeName(cleanTitle(book.title)), 240);
   let dest = path.join(LIBRARY_DIR, author, title);
   for (let i = 2; fss.existsSync(dest); i++) dest = path.join(LIBRARY_DIR, author, `${title} (${i})`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
@@ -572,9 +627,19 @@ async function importDownload(req, storage, keepSource) {
       if (JUNK.test(f)) await fs.rm(path.join(dest, f), { force: true });
     }
   }
+  // a radio-play part is named after its episode, read from the release's file names
+  let shownTitle = libraryTitle(book.title);
+  if (radio) {
+    const ep = episodeName((await fs.readdir(dest)).sort());
+    shownTitle = ep ? `Folge ${radio.part}: ${ep}` : `Folge ${radio.part}`;
+    const named = ep ? path.join(path.dirname(dest), fitBytes(safeName(`${path.basename(dest)} - ${ep}`), 240)) : dest;
+    if (named !== dest && !fss.existsSync(named)) { await fs.rename(dest, named); dest = named; }
+    // Audiobookshelf's Audible match sets title and author back: applied again after it (linkInAbs)
+    req.libraryMeta = { title: shownTitle, author: radio.series };
+  }
   // Audiobookshelf metadata file, read on scan
   const meta = {
-    title: libraryTitle(book.title), subtitle: book.subtitle || null, authors, narrators: book.narrators,
+    title: shownTitle, subtitle: book.subtitle || null, authors, narrators: book.narrators,
     series: book.series.map((s) => (s.seq ? `${s.title} #${s.seq}` : s.title)), genres: book.genres,
     publishedYear: (book.release || '').slice(0, 4) || null, publisher: book.publisher || null,
     description: book.summary || null, asin: book.manual ? null : book.asin, language: book.language || null,
@@ -629,6 +694,7 @@ async function linkInAbs(req, tries = 24, { scan = true } = {}) {
       // A manual book is exactly the edition that is no longer on Audible: matching it would overwrite
       // narrator and runtime with the current edition, so its own metadata.json stays authoritative.
       if (!req.book?.manual) await absMatch(item.id, req.asin, region().abs).catch(() => false);
+      if (req.libraryMeta) await absSetTitle(item.id, req.libraryMeta).catch((e) => log('Setting the title failed:', e.message));
       if (!linkCurrent(req, dir)) return false;
       const chapters = await absImproveChapters(item.id, req.book?.manual ? null : req.asin, state.settings.general.region).catch((e) => `error ${e.message}`);
       if (chapters !== 'kept') (String(chapters).startsWith('error') ? logWarn : log)('Chapters', req.book.title, '→', chapters);
@@ -756,6 +822,29 @@ const savedProgress = new Map();
 export const savedProgressIds = () => [...savedProgress.keys()];
 // what of a download is worth a write of requests.json; progress, eta and the stall clock are not (#288)
 const persisted = (r) => JSON.stringify([r.status, r.message, r.path, r.absId, r.stalled, r.download, r.linkRetryAt]);
+// releases of one request that may fail before it stops and reports the failure
+export const MAX_FAILED_RELEASES = 5;
+const USENET_CLIENTS = new Set(['sab', 'nzbget']);
+
+/**
+ * A failed download is replaced by the next usable release that has not failed yet. Only when there is
+ * none does the request report the failure; it is then "not found" and searched again on the usual
+ * schedule, so a release posted later is still picked up.
+ */
+export async function replaceFailed(req) {
+  const failedTitle = req.release?.title || '';
+  const error = req.message?.params?.error || '';
+  log('Download failed, looking for another release:', req.book.title, '–', failedTitle, error ? `(${error})` : '');
+  try {
+    await startDownload(req);
+  } catch (e) {
+    log('Replacing the failed download failed:', req.book.title, e.message);
+  }
+  if (req.status === 'downloading') log('Failed download replaced:', req.book.title, '→', req.release?.title);
+  else notify('failed', req, { reasonKey: 'download_failed', detail: error });
+  await save.requests();
+}
+
 let recovered = false;
 let polling = false;
 let retryRun = null;
@@ -789,6 +878,8 @@ export async function poll() {
     // after another: 150 downloads held up the poll – and every other client's finished downloads – for
     // over half an hour. After one such failure its other downloads wait for the next poll (#283)
     const down = new Set();
+    // failed downloads that get another release once this poll is done
+    const replace = [];
     for (const req of active) {
       if (down.has(req.download.client)) continue;
       let st;
@@ -842,7 +933,14 @@ export async function poll() {
         req.status = 'failed';
         req.stalled = false;
         req.message = msg('download_failed', { error: st.message || '' });
-        notify('failed', req, { reasonKey: 'download_failed', detail: st.message || '' });
+        // A usenet post with missing articles fails in every client: remember the release and take the
+        // next usable one, as Sonarr and Radarr do. Only usenet: a torrent error is mostly local (disk
+        // full) and the same torrent works after Retry. Chaptarr handles its own failed downloads.
+        const guid = req.release?.guid;
+        if (guid && USENET_CLIENTS.has(req.download.client) && (req.failedGuids || []).length < MAX_FAILED_RELEASES) {
+          req.failedGuids = [...new Set([...(req.failedGuids || []), guid])];
+          replace.push(req);
+        } else notify('failed', req, { reasonKey: 'download_failed', detail: st.message || '' });
       } else if (st.state === 'done') {
         req.status = 'processing';
         req.progress = 100;
@@ -885,6 +983,8 @@ export async function poll() {
       await save.requests();
       for (const req of active) savedProgress.set(req.id, req.progress || 0);
     }
+    // in the background like the retries: a search can take a minute and must not hold up the poll
+    for (const req of replace) replaceFailed(req);
   } catch (e) {
     log('Download sync failed:', e.message);
   } finally {

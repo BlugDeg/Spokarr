@@ -1,6 +1,6 @@
 // Audiobookshelf: sign-in, library status, scan, match and tags
 import { state } from './store.mjs';
-import { cached, cleanTitle, fetchJson, firstAuthor, log, norm, trimUrl, uncache, UserError } from './util.mjs';
+import { cached, cleanTitle, fetchJson, firstAuthor, log, norm, seriesKey, trimUrl, uncache, UserError } from './util.mjs';
 
 const cfg = () => state.settings.abs;
 export const absEnabled = () => !!(cfg().url && cfg().apiKey);
@@ -144,6 +144,24 @@ const source = () => `${cfg().url}|${cfg().libraryId}|${cfg().libraryMount}`;
 export const absListKnown = () => lastGood?.from === source();
 
 /**
+ * The series of a minified library item ("Turbo Trupp #227", several joined by ", "), as series key and
+ * part number. Parts without a number are left out.
+ */
+export function seriesParts(seriesName, title = '') {
+  const out = [];
+  // an item holding several parts carries only the first in its series ("#127"), the rest are in the
+  // title ("Folgen 127–130: …")
+  const range = /^\s*(?:folgen|teile|episoden)\s+(\d+)\s*[-–]\s*(\d+)\b/i.exec(String(title || ''));
+  for (const m of String(seriesName || '').matchAll(/(.+?)\s+#(\d+)(?:\.\d+)?(?:,\s*|$)/g)) {
+    const key = seriesKey(m[1]);
+    const part = Number(m[2]);
+    const last = range && Number(range[1]) === part && Number(range[2]) > part && Number(range[2]) - part < 12 ? Number(range[2]) : part;
+    for (let n = part; n <= last; n++) out.push({ key, part: n });
+  }
+  return out;
+}
+
+/**
  * One shared fetch of the whole library; callers that come while it runs get the same one. Cached per
  * source: a fetch still running when the settings change belongs to the old library, and callers after
  * the change must not join it (#285). uncache('abs:items') and uncache('abs:') still clear it.
@@ -165,6 +183,7 @@ function loadItems(from) {
         asin: i.media?.metadata?.asin || '',
         key: norm(cleanTitle(i.media?.metadata?.title || '')),
         author: norm(firstAuthor(i.media?.metadata?.authorName) || i.media?.metadata?.authors?.[0]?.name || authorFromPath(i.path)),
+        series: seriesParts(i.media?.metadata?.seriesName, i.media?.metadata?.title),
       }));
       // an answer for a library that is no longer configured does not replace the current one's
       if (from === source()) { lastGood = { from, items }; failed = null; }
@@ -230,6 +249,13 @@ export async function absScan() {
 export async function absMatch(itemId, asin, provider) {
   const r = await fetch(`${cfg().url}/api/items/${itemId}/match`, {
     method: 'POST', headers: headers(), body: JSON.stringify({ provider, asin, overrideDefaults: true }),
+  });
+  return r.ok;
+}
+/** Title and author of an item, e.g. after an Audible match replaced a radio play's own naming. */
+export async function absSetTitle(itemId, { title, author }) {
+  const r = await fetch(`${cfg().url}/api/items/${itemId}/media`, {
+    method: 'PATCH', headers: headers(), body: JSON.stringify({ metadata: { title, authors: [{ name: author }] } }),
   });
   return r.ok;
 }
