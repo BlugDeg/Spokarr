@@ -69,3 +69,12 @@ test('books without a part number are judged as before', () => {
   assert.equal(r.minus.includes('wrong_volume'), false);
   assert.equal(r.ok, true);
 });
+
+test('a release naming no part is not used for a radio-play part', () => {
+  const book = { asin: 'B000000007', title: 'Marvels Funkel Fuchs und seine fantastischen Freunde - Hörspiel zur Marvel TV-Serie', subtitle: 'Funkel Fuchs, Band 1',
+    authors: ['Ole Ohm'], narrators: [], series: [{ title: 'Funkel Fuchs [German Edition]', seq: '1' }], genres: [], minutes: 58, language: 'german' };
+  const single = scoreRelease(book, rel('Die.Sternchen.-.Disney.Jr.Marvels.Funkel.Fuchs.und.seine.fantastischen.Freunde-AUDiOBOOK-WEB-M4B-DE-2025-ECHO', 16));
+  assert.equal(single.ok, false);
+  assert.ok(single.minus.includes('no_volume'));
+  assert.equal(scoreRelease(book, rel('Marvels.Funkel.Fuchs.und.seine.fantastischen.Freunde.Folge.01.Hoerspiel-DE-2025', 60)).ok, true);
+});
