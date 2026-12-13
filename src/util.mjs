@@ -107,15 +107,15 @@ export const realAuthors = (list) => {
   const a = (list || []).filter((x) => !ROLE_SUFFIX.test(String(x)));
   return a.length ? a : (list || []);
 };
-// The volume a title names: "Book 2", "Book Two", "Band 3", "Folge 200", "Part 1 of 2", "Vol. 4", "(Series, #3)".
+// The volume a title names: "Book 2", "Book Two", "Band 3", "Folge 200", "Part 1 of 2", "(1 of 2)", "Vol. 4", "(Series, #3)".
 // null when it names none. Two volumes of a series otherwise look like the same book once the number is
 // dropped (cleanTitle removes "(… #3)", matching ignores one-digit words).
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
-const VOLUME = /\b(?:book|band|teil|folge|volume|vol\.?|episode|tome|part|buch)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|#\s*(\d+)\b/i;
+const VOLUME = /\b(?:book|band|teil|folge|volume|vol\.?|episode|tome|part|buch)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|#\s*(\d+)\b|\b(\d{1,2})\s+(?:of|von)\s+\d{1,2}\b/i;
 export const volumeOf = (t) => {
   const m = VOLUME.exec(String(t || ''));
   if (!m) return null;
-  const v = (m[1] || m[2]).toLowerCase();
+  const v = (m[1] || m[2] || m[3]).toLowerCase();
   return NUMBER_WORDS[v] ?? Number(v);
 };
 export const cleanTitle = (t) => String(t || '').replace(EDITION_SUFFIX, '').replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').replace(/\s+/g, ' ').trim();

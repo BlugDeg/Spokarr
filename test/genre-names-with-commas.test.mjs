@@ -40,3 +40,13 @@ test('comma separated text as before: split, but known names are kept whole', ()
   assert.deepEqual(page.splitGenres('Romance, Mystery, Thriller & Suspense, Krimi', KNOWN), ['Romance', 'Mystery, Thriller & Suspense', 'Krimi']);
   assert.deepEqual(page.splitGenres('Romance, Unknown Thing', KNOWN), ['Romance', 'Unknown Thing']);
 });
+
+test('the suggestions carry on after ";" and leave out what is already entered (#297)', () => {
+  assert.deepEqual(page.genreOptions('', KNOWN), KNOWN);
+  assert.deepEqual(page.genreOptions('Kri', KNOWN), KNOWN); // the browser filters by the typed text
+  const next = page.genreOptions('Krimi; ', KNOWN);
+  assert.ok(next.includes('Krimi; Romance'));
+  assert.ok(!next.some((o) => o === 'Krimi; Krimi'));
+  // a name with a comma in it stays one entry
+  assert.ok(page.genreOptions('Mystery, Thriller & Suspense; Krimi; Ro', KNOWN).includes('Mystery, Thriller & Suspense; Krimi; Romance'));
+});

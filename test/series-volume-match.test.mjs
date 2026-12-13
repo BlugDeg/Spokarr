@@ -41,3 +41,18 @@ test('release scoring: a release of another volume is not usable', () => {
   // a release that names no volume is judged as before
   assert.equal(scoreRelease(b2, rel('Rhaegar - Azarinth Healer 2 (Unabridged) [M4B]')).minus.includes('wrong_volume'), false);
 });
+
+test('a dramatization sold in parts: the right part, not the other one and not the plain reading (#294)', () => {
+  const rr = book('Red Rising (1 of 2) [Dramatized Adaptation]', { subtitle: 'Red Rising 1', authors: ['Pierce Brown'], narrators: [], minutes: 380 });
+  const ok = (name) => scoreRelease(rr, rel(name)).ok;
+  assert.equal(ok('Pierce Brown - Red Rising (1 of 2) Dramatized Adaptation'), true);
+  assert.equal(ok('Pierce Brown - Red Rising [GraphicAudio] Part 1 of 2'), true, '"GraphicAudio" names a dramatization');
+  assert.equal(ok('Pierce Brown - Red Rising (2 of 2) Dramatized Adaptation'), false, '"2 of 2" is another part');
+  assert.ok(scoreRelease(rr, rel('Pierce Brown - Red Rising GraphicAudio 2 of 2')).minus.includes('wrong_volume'));
+  assert.equal(ok('Pierce Brown - Red Rising (Unabridged)'), false, 'the plain reading of the whole book');
+  assert.equal(ok('Pierce Brown - Golden Son (1 of 2) [Dramatized Adaptation]'), false);
+  // a regular book is not touched by any of this
+  const plain = book('Red Rising', { authors: ['Pierce Brown'], narrators: [] });
+  assert.equal(scoreRelease(plain, rel('Pierce Brown - Red Rising (Unabridged)')).ok, true);
+  assert.ok(scoreRelease(plain, rel('Pierce Brown - Red Rising [GraphicAudio] Part 1 of 2')).minus.includes('drama'));
+});

@@ -40,19 +40,26 @@ export async function pageSettings(tab = 'general') {
     input.placeholder = t('settings.keyRemoved');
     btn.remove();
   });
+  const isGenreField = (el) => el?.name === 'discoverGenres' || el?.name === 'hiddenGenres';
   v.addEventListener('focusin', (e) => {
-    if ((e.target?.name === 'discoverGenres' || e.target?.name === 'hiddenGenres') && !genres) fillGenres();
+    if (!isGenreField(e.target)) return;
+    if (genres) fillGenreList(e.target.value);
+    else fillGenres(e.target);
   });
+  v.addEventListener('input', (e) => { if (isGenreField(e.target)) fillGenreList(e.target.value); });
 }
 
-async function fillGenres() {
+async function fillGenres(input) {
   try {
     genres = await api('/api/genres');
   } catch {
     genres = [];
   }
+  fillGenreList(input?.value);
+}
+function fillGenreList(value) {
   const list = document.getElementById('genreList');
-  if (list) list.innerHTML = genres.map((n) => `<option value="${esc(n)}"></option>`).join('');
+  if (list) list.innerHTML = genreOptions(value, genres || []).map((n) => `<option value="${esc(n)}"></option>`).join('');
 }
 
 // ---------- building blocks ----------
@@ -74,6 +81,17 @@ export function splitGenres(text, known = []) {
   return out.filter(Boolean);
 }
 export const joinGenres = (list) => (list || []).join('; ');
+// A <datalist> compares its options with the whole field, so after "Krimi; " nothing was offered any
+// more and a pick replaced the field. Each option therefore carries what is already entered in front
+// of the last ";", and genres that are already in the field are left out (#297).
+export function genreOptions(value, known = []) {
+  const text = String(value || '');
+  const cut = text.lastIndexOf(';');
+  const have = cut < 0 ? [] : text.slice(0, cut).split(';').map((x) => x.trim()).filter(Boolean);
+  const taken = new Set(have.map((x) => x.toLowerCase()));
+  const prefix = have.length ? `${have.join('; ')}; ` : '';
+  return known.filter((n) => !taken.has(String(n).toLowerCase())).map((n) => prefix + n);
+}
 export const readGenres = (value, stored, known) => (value === joinGenres(stored) ? [...(stored || [])] : splitGenres(value, known));
 const field = (label, input, hint = '') => `<label class="field"><span>${esc(label)}</span>${input}${hint ? `<small>${esc(hint)}</small>` : ''}</label>`;
 const text = (name, value, attrs = '') => `<input name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
@@ -130,7 +148,7 @@ function general() {
       <div class="row-editor" id="rows">${rows.map(rowEditor).join('')}</div>
       <button type="button" class="btn btn-ghost btn-sm" id="addRow">${icon.plus}${esc(t('settings.addRow'))}</button>`, t('settings.rowsHint'))}
     ${section(t('settings.genres'), `
-      ${field(t('settings.genres'), text('discoverGenres', joinGenres(g.discoverGenres), 'placeholder="Science Fiction; Krimi" list="genreList"') + `<datalist id="genreList">${(genreNames || []).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`, t('settings.genresHint'))}
+      ${field(t('settings.genres'), text('discoverGenres', joinGenres(g.discoverGenres), 'placeholder="Science Fiction; Krimi" list="genreList"') + `<datalist id="genreList">${genreNames.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`, t('settings.genresHint'))}
       ${field(t('settings.hiddenGenres'), text('hiddenGenres', joinGenres(g.hiddenGenres), 'placeholder="Romance; Erotik" list="genreList"'), t('settings.hiddenGenresHint'))}
       <div class="grid-2">${field(t('settings.genreSort'), `<select name="genreSort">${['popular','hot','new','rating','old','long'].map((k) => `<option value="${k}" ${k === (g.genreSort || 'popular') ? 'selected' : ''}>${esc(t('sort.' + k))}</option>`).join('')}</select>`, t('settings.genreSortHint'))}
       ${field(t('settings.rowItems'), text('rowItems', g.rowItems ?? 20, 'type="number" min="10" max="50"'), t('settings.rowItemsHint'))}</div>`)}

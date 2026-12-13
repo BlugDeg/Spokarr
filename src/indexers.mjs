@@ -234,12 +234,15 @@ export function scoreRelease(book, rel) {
   if (named.includes(bookLang)) { s += 10; plus.push('language'); }
   else if ((bookLang !== 'english' && looksEnglish) || named.some((l) => l !== bookLang)) { s -= 50; minus.push('wrong_language'); }
 
-  const isDrama = (t) => /\bh(?:oe|o)?rspiel\b|\bhoorspel\b|full cast|voller besetzung|mit verteilten rollen|dramati[sz](?:ed|ation)|audio drama|radio (?:drama|play|adapt\w*)|\bbbc radio\b/.test(t);
+  const isDrama = (t) => /\bh(?:oe|o)?rspiel\b|\bhoorspel\b|full cast|voller besetzung|mit verteilten rollen|dramati[sz](?:ed|ation)|graphic ?audio|audio drama|radio (?:drama|play|adapt\w*)|\bbbc radio\b/.test(t);
   const wantDrama = book.drama === true || isDrama(norm(book.title + ' ' + book.subtitle));
   if (isDrama(n) && !wantDrama) { s -= 30; minus.push('drama'); }
   // A radio play or full-cast edition (manual request, or named so in the title: "Hörbuch mit voller
   // Besetzung"): readings are shown, but releases of that kind are preferred (#22)
   if (wantDrama) { if (isDrama(n)) { s += 15; plus.push('drama'); } else { s -= 20; minus.push('not_drama'); } }
+  // One part of a dramatization sold in parts ("Red Rising (1 of 2) [Dramatized Adaptation]"): a release
+  // that names neither a part nor a dramatization is the plain reading of the whole book (#294)
+  const plainForPart = wantDrama && wantVol != null && relVol == null && !isDrama(n);
   const unabr = /\bungekuerzt\b|\bunabridged\b/.test(n);
   const abr = !unabr && /\bgekuerzt\b|\babridged\b/.test(n);
   // German names mostly write it with the -e ending: "Ungekürzte Lesung", "Gekürzte Lesung"
@@ -266,7 +269,7 @@ export function scoreRelease(book, rel) {
   // name it is most likely the current edition – shown, but never picked automatically
   const narratorMissing = book.requireNarrator && !plus.includes('narrator');
   if (narratorMissing) minus.push('narrator_missing');
-  return { score: s, ok: hit >= 0.75 && s >= 50 && !minus.includes('wrong_language') && !minus.includes('wrong_volume') && !minus.includes('no_seeders') && !narratorMissing && !authorMissing, minus, plus };
+  return { score: s, ok: hit >= 0.75 && s >= 50 && !minus.includes('wrong_language') && !minus.includes('wrong_volume') && !minus.includes('no_seeders') && !plainForPart && !narratorMissing && !authorMissing, minus, plus };
 }
 
 /**

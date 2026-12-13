@@ -3,6 +3,17 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.16.1] – 2026-12-13
+
+### Fixed
+- **Settings → genres: the suggestions stopped after the first genre.** The list under *Genres on
+  Discover* and *Hidden genres* now carries on after every `;` and leaves out what is already
+  entered. (#297, reported by @Tietge86)
+- **Dramatized editions sold in parts** (GraphicAudio: "Red Rising (1 of 2) [Dramatized Adaptation]"):
+  "(2 of 2)" is recognised as another part even without the word "Part", "GraphicAudio" in a release
+  name counts as a dramatization, and the plain reading of the whole book is no longer taken for one
+  part of the dramatization. (#294)
+
 ## [0.16.0] – 2026-12-08
 
 ### Changed
