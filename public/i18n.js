@@ -56,7 +56,7 @@ const dict = {
     'book.requestedBy': 'Requested by {name}', 'book.approve': 'Approve', 'book.decline': 'Decline',
 
     'rel.searching': 'Searching your indexers…', 'rel.none': 'No results on your indexers.', 'rel.noneTerm': 'No results for this search term.', 'rel.term': 'Search term', 'rel.searchBtn': 'Search', 'rel.download': 'Download',
-    'rel.plus.narrator': 'Narrator in name', 'rel.plus.author': 'Author in name', 'rel.minus.author_missing': 'Author not named', 'rel.plus.language': 'Language matches', 'rel.plus.unabridged': 'Unabridged',
+    'rel.plus.narrator': 'Narrator in name', 'rel.plus.author': 'Author in name', 'rel.plus.series': 'Series in name', 'rel.minus.author_missing': 'Author not named', 'rel.plus.language': 'Language matches', 'rel.plus.unabridged': 'Unabridged',
     'rel.minus.title_mismatch': 'Title does not match', 'rel.minus.wrong_language': 'Different language',
     'rel.minus.wrong_volume': 'Another volume of the series', 'rel.minus.no_volume': 'Names no part number',
     'rel.minus.drama': 'Dramatization, not a reading', 'rel.minus.abridged': 'Abridged edition',
@@ -318,7 +318,7 @@ const dict = {
     'book.requestedBy': 'Angefragt von {name}', 'book.approve': 'Freigeben', 'book.decline': 'Ablehnen',
 
     'rel.searching': 'Suche bei den Indexern …', 'rel.none': 'Keine Treffer bei den Indexern.', 'rel.noneTerm': 'Keine Treffer für diesen Suchbegriff.', 'rel.term': 'Suchbegriff', 'rel.searchBtn': 'Suchen', 'rel.download': 'Laden',
-    'rel.plus.narrator': 'Sprecher im Namen', 'rel.plus.author': 'Autor im Namen', 'rel.minus.author_missing': 'Autor nicht genannt', 'rel.plus.language': 'Sprache passt', 'rel.plus.unabridged': 'Ungekürzt',
+    'rel.plus.narrator': 'Sprecher im Namen', 'rel.plus.author': 'Autor im Namen', 'rel.plus.series': 'Reihe im Namen', 'rel.minus.author_missing': 'Autor nicht genannt', 'rel.plus.language': 'Sprache passt', 'rel.plus.unabridged': 'Ungekürzt',
     'rel.minus.title_mismatch': 'Titel passt nicht', 'rel.minus.wrong_language': 'Andere Sprache',
     'rel.minus.wrong_volume': 'Anderer Teil der Reihe', 'rel.minus.no_volume': 'Keine Folgennummer im Namen',
     'rel.minus.drama': 'Hörspiel statt Lesung', 'rel.minus.abridged': 'Gekürzte Fassung',

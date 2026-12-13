@@ -118,7 +118,13 @@ export const volumeOf = (t) => {
   const v = (m[1] || m[2] || m[3]).toLowerCase();
   return NUMBER_WORDS[v] ?? Number(v);
 };
-export const cleanTitle = (t) => String(t || '').replace(EDITION_SUFFIX, '').replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+// "… und drei andere Geschichten. Das Original-Hörspiel zur TV-Serie": release names keep neither part
+const TV_PLAY_SUFFIX = /\s*[.:–-]\s*(?:das\s+)?original[- ]h(?:ö|oe)rspiel\b.*$/i;
+const MORE_STORIES = /\s+(?:und|\+)\s+(?:\d+|zwei|drei|vier|fünf|sechs)\s+(?:andere|weitere)\s+geschichten\b/i;
+export const cleanTitle = (t) => String(t || '').replace(TV_PLAY_SUFFIX, '').replace(EDITION_SUFFIX, '').replace(MORE_STORIES, '')
+  .replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+/** A series name without its kind ("Peppa Pig Hörspiele", "… Das Original-Hörspiel zur TV-Serie"): what release names write */
+export const seriesCore = (s) => cleanTitle(s).replace(/\s*[.:–-]?\s*(?:die\s+)?h(?:ö|oe)rspiele?\b.*$/i, '').trim();
 // The title as a reader sees it, for the library: only the edition note goes ("… (Unabridged)",
 // "… [Dramatized Adaptation]", "… - Gelesen von …"). cleanTitle is for matching and drops every bracket,
 // which turned "The (Honest) Truth About Dishonesty" into "The Truth About Dishonesty".
