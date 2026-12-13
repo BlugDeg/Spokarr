@@ -96,6 +96,8 @@ export function mapProduct(p) {
     narrators: (p.narrators || []).map((a) => a.name),
     minutes: p.runtime_length_min || 0,
     abridged: p.format_type === 'abridged',
+    // "Performance" for radio plays and full-cast productions, "Product" for readings
+    contentType: p.content_type || '',
     release: p.release_date || p.issue_date || '',
     series: (p.series || []).map((s) => ({ title: s.title, seq: s.sequence || '', ...(s.asin ? { asin: s.asin } : {}) })),
     cover: p.product_images?.['1024'] || p.product_images?.['500'] || '',

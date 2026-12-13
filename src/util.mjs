@@ -239,6 +239,18 @@ export function clientIp(req) {
 export const isHttps = (req) => !!req.socket?.encrypted
   || (trustedProxy(req) && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
 
+/** A release or book name (normalized) that names a radio play or a full-cast edition. */
+export const isDrama = (t) => /\bh(?:oe|o)?rspiel\b|\bhoorspel\b|full cast|voller besetzung|mit verteilten rollen|dramati[sz](?:ed|ation)|graphic ?audio|audio drama|radio (?:drama|play|adapt\w*)|\bbbc radio\b/.test(t);
+
+/**
+ * A radio play or full-cast production, not a reading: Audible's content type says so ("Performance",
+ * "Radio/TV Program"; readings are "Product"), or the title does. Only such a book is matched as a
+ * numbered part by its series alone: a novel whose title is its series name ("Dune", "Red Rising") is
+ * a reading and keeps the plain matching. Books stored before the content type was kept have none.
+ */
+export const isRadioPlay = (b) => b?.drama === true || /^(?:performance|radio\/tv program)$/i.test(String(b?.contentType || ''))
+  || isDrama(norm(`${b?.title || ''} ${b?.subtitle || ''}`));
+
 /**
  * The title to show for a numbered radio-play part whose Audible title does not tell the parts apart
  * ("Kiesel und seine Wal-Freunde 1", "… - Folge 12", "Marvels Kiesel und seine Wal-Freunde (Hörspiel
@@ -247,6 +259,7 @@ export const isHttps = (req) => !!req.socket?.encrypted
  */
 export function displayTitle(b) {
   const title = String(b?.title || '');
+  if (!isRadioPlay(b)) return title;
   const s = (b?.series || []).find((x) => /^\s*\d+\s*$/.test(String(x.seq || '')));
   if (!s) return title;
   const core = title

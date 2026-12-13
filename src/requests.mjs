@@ -297,6 +297,11 @@ async function searchAndStart(req, guid) {
       return;
     }
   }
+  // a book stored before Spokarr kept Audible's content type: taken over once, it tells radio plays apart
+  if (req.book && !req.book.manual && req.asin && req.book.series?.length && req.book.contentType === undefined) {
+    const b = await getBook(req.asin).catch(() => null);
+    if (b) req.book = { ...req.book, contentType: b.contentType };
+  }
   const releases = await findReleases(req.book, req.searchTerm);
   // releases whose download already failed for this request (incomplete on the server, broken archive)
   // are not taken again on their own; picked by hand they still are

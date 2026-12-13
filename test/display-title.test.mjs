@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { displayTitle } from '../src/util.mjs';
 
-const b = (title, subtitle, series, seq) => ({ title, subtitle, series: series ? [{ title: series, seq }] : [] });
+const b = (title, subtitle, series, seq) => ({ title, subtitle, series: series ? [{ title: series, seq }] : [], contentType: 'Performance' });
 const KIESEL = 'Kiesel und seine Wal-Freunde';
 
 test('radio-play parts named after their series show the part', () => {
