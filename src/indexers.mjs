@@ -4,7 +4,7 @@ import { chaptarrEnabled, chaptarrReleases } from './chaptarr.mjs';
 import { clientFor } from './downloads.mjs';
 import { volumeOf } from './util.mjs';
 import { state } from './store.mjs';
-import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, isDrama, isRadioPlay, LATIN_FOLD, log, norm, radioPlayPart, trimUrl, UserError, WORD_SEP } from './util.mjs';
+import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, isDrama, isRadioPlay, LATIN_FOLD, log, norm, radioPlayPart, seriesCore, trimUrl, UserError, WORD_SEP } from './util.mjs';
 
 function parseNewznab(xml) {
   const items = [];
@@ -297,7 +297,16 @@ export function scoreRelease(book, rel) {
   // A short title ("The Knot", "Momo") is contained in many other names ("Untying the Knot"), so the
   // title alone proves nothing there: the author has to be named too. Optional for every title.
   const shortTitle = norm(noApos(cleanTitle(book.title))).split(' ').filter((w) => w.length > 1 && !STOPWORDS.has(w)).length <= 2;
-  const authorMissing = authWords.length > 0 && !authorHit && (shortTitle || mainOnly || state.settings.general.requireAuthor === true);
+  // Radio plays and kids' series name the series, not the writers Audible lists ("Kiesel und seine
+  // Wal-Freunde - Folge 152 - …"): the series name stands in for the author. Only a name with words beyond
+  // the title, else "Dune" of the series "Dune" would vouch for itself.
+  const titleWords = new Set(norm(noApos(cleanTitle(book.title))).split(' '));
+  const seriesHit = !authorHit && (book.series || []).some((x) => {
+    const sw = norm(noApos(seriesCore(x.title))).split(' ').filter((w) => w.length > 1);
+    return sw.length > 0 && sw.some((w) => !titleWords.has(w)) && sw.every((w) => words.has(w));
+  });
+  if (seriesHit) plus.push('series');
+  const authorMissing = authWords.length > 0 && !authorHit && !seriesHit && (shortTitle || mainOnly || state.settings.general.requireAuthor === true);
   if (authorMissing) { s -= 20; minus.push('author_missing'); }
 
   // Language: bonus when the release names the book's language, penalty when it names another one
@@ -320,7 +329,8 @@ export function scoreRelease(book, rel) {
   if (isDrama(n) && !wantDrama) { s -= 30; minus.push('drama'); }
   // A radio play or full-cast edition (manual request, or named so in the title: "Hörbuch mit voller
   // Besetzung"): readings are shown, but releases of that kind are preferred (#22)
-  if (wantDrama) { if (isDrama(n)) { s += 15; plus.push('drama'); } else { s -= 20; minus.push('not_drama'); } }
+  // (a release named after the series and not the author is that series' own production, not a reading)
+  if (wantDrama) { if (isDrama(n)) { s += 15; plus.push('drama'); } else if (!seriesHit) { s -= 20; minus.push('not_drama'); } }
   // One part of a dramatization sold in parts ("Red Rising (1 of 2) [Dramatized Adaptation]"): a release
   // that names neither a part nor a dramatization is the plain reading of the whole book (#294)
   const plainForPart = wantDrama && wantVol != null && relVol == null && !isDrama(n);
