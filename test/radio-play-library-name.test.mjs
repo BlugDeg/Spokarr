@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { episodeName, radioPlayPart } from '../src/util.mjs';
 
-const b = (title, subtitle, series, seq) => ({ title, subtitle, series: series ? [{ title: series, seq }] : [] });
+const b = (title, subtitle, series, seq) => ({ title, subtitle, series: series ? [{ title: series, seq }] : [], contentType: 'Performance' });
 
 test('which books are radio-play parts', () => {
   assert.deepEqual(radioPlayPart(b('Kiesel und seine Wal-Freunde 1', 'Das Original-Hörspiel zur Marvel TV-Serie', 'Kiesel und seine Wal-Freunde', '1')),

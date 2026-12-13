@@ -4,7 +4,7 @@ import { chaptarrEnabled, chaptarrReleases } from './chaptarr.mjs';
 import { clientFor } from './downloads.mjs';
 import { volumeOf } from './util.mjs';
 import { state } from './store.mjs';
-import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, LATIN_FOLD, log, norm, radioPlayPart, trimUrl, UserError, WORD_SEP } from './util.mjs';
+import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, isDrama, isRadioPlay, LATIN_FOLD, log, norm, radioPlayPart, trimUrl, UserError, WORD_SEP } from './util.mjs';
 
 function parseNewznab(xml) {
   const items = [];
@@ -186,6 +186,7 @@ function titleHit(title, words) {
  * carry other numbers ("Teil 1 von 2").
  */
 export function seriesPart(book) {
+  if (!isRadioPlay(book)) return null;
   const titleWords = new Set(norm(cleanTitle(book.title)).split(' '));
   for (const s of book.series || []) {
     const n = parseFloat(String(s.seq || '').replace(',', '.'));
@@ -251,7 +252,8 @@ export function scoreRelease(book, rel) {
     // the requested part inside a collection of several: not this book on its own
     s -= 50; minus.push('wrong_volume');
   } else {
-    relVol = wantVol == null ? null : volumeOf(rel.title) ?? bareVolume(rel.title, ownNumbers);
+    // a bare number counts only for a radio play: in a novel's release it is a bitrate or a year ("Dune.2021.MP3.128")
+    relVol = wantVol == null ? null : volumeOf(rel.title) ?? (isRadioPlay(book) ? bareVolume(rel.title, ownNumbers) : null);
     if (relVol != null && relVol !== wantVol) { s -= 50; minus.push('wrong_volume'); }
     // A radio-play part whose title is only the series name: a release naming no part at all cannot be
     // told apart from the other parts, or from a song single of the series ("Titel-Song")
@@ -296,7 +298,6 @@ export function scoreRelease(book, rel) {
   if (named.includes(bookLang)) { s += 10; plus.push('language'); }
   else if ((bookLang !== 'english' && looksEnglish) || named.some((l) => l !== bookLang)) { s -= 50; minus.push('wrong_language'); }
 
-  const isDrama = (t) => /\bh(?:oe|o)?rspiel\b|\bhoorspel\b|full cast|voller besetzung|mit verteilten rollen|dramati[sz](?:ed|ation)|graphic ?audio|audio drama|radio (?:drama|play|adapt\w*)|\bbbc radio\b/.test(t);
   const wantDrama = book.drama === true || isDrama(norm(book.title + ' ' + book.subtitle));
   if (isDrama(n) && !wantDrama) { s -= 30; minus.push('drama'); }
   // A radio play or full-cast edition (manual request, or named so in the title: "Hörbuch mit voller
