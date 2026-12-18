@@ -118,7 +118,13 @@ export const volumeOf = (t) => {
   const v = (m[1] || m[2] || m[3]).toLowerCase();
   return NUMBER_WORDS[v] ?? Number(v);
 };
-export const cleanTitle = (t) => String(t || '').replace(EDITION_SUFFIX, '').replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+// "… und drei andere Geschichten. Das Original-Hörspiel zur TV-Serie": release names keep neither part
+const TV_PLAY_SUFFIX = /\s*[.:–-]\s*(?:das\s+)?original[- ]h(?:ö|oe)rspiel\b.*$/i;
+const MORE_STORIES = /\s+(?:und|\+)\s+(?:\d+|zwei|drei|vier|fünf|sechs)\s+(?:andere|weitere)\s+geschichten\b/i;
+export const cleanTitle = (t) => String(t || '').replace(TV_PLAY_SUFFIX, '').replace(EDITION_SUFFIX, '').replace(MORE_STORIES, '')
+  .replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+/** A series name without its kind ("Peppa Pig Hörspiele", "… Das Original-Hörspiel zur TV-Serie"): what release names write */
+export const seriesCore = (s) => cleanTitle(s).replace(/\s*[.:–-]?\s*(?:die\s+)?h(?:ö|oe)rspiele?\b.*$/i, '').trim();
 // The title as a reader sees it, for the library: only the edition note goes ("… (Unabridged)",
 // "… [Dramatized Adaptation]", "… - Gelesen von …"). cleanTitle is for matching and drops every bracket,
 // which turned "The (Honest) Truth About Dishonesty" into "The Truth About Dishonesty".
@@ -238,3 +244,62 @@ export function clientIp(req) {
 /** Was the page opened over HTTPS (directly or at the proxy)? */
 export const isHttps = (req) => !!req.socket?.encrypted
   || (trustedProxy(req) && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+
+/** A release or book name (normalized) that names a radio play or a full-cast edition. */
+export const isDrama = (t) => /\bh(?:oe|o)?rspiel\b|\bhoorspel\b|full cast|voller besetzung|mit verteilten rollen|dramati[sz](?:ed|ation)|graphic ?audio|audio drama|radio (?:drama|play|adapt\w*)|\bbbc radio\b/.test(t);
+
+/**
+ * A radio play or full-cast production, not a reading: Audible's content type says so ("Performance",
+ * "Radio/TV Program"; readings are "Product"), or the title does. Only such a book is matched as a
+ * numbered part by its series alone: a novel whose title is its series name ("Dune", "Red Rising") is
+ * a reading and keeps the plain matching. Books stored before the content type was kept have none.
+ */
+export const isRadioPlay = (b) => b?.drama === true || /^(?:performance|radio\/tv program)$/i.test(String(b?.contentType || ''))
+  || isDrama(norm(`${b?.title || ''} ${b?.subtitle || ''}`));
+
+/**
+ * The title to show for a numbered radio-play part whose Audible title does not tell the parts apart
+ * ("Kiesel und seine Wal-Freunde 1", "… - Folge 12", "Marvels Kiesel und seine Wal-Freunde (Hörspiel
+ * zur Marvel TV-Serie)" for part 19): "Kiesel und seine Wal-Freunde – Folge 19". Every other book keeps
+ * its title. Only for display; searching and matching use the Audible title.
+ */
+export function displayTitle(b) {
+  const title = String(b?.title || '');
+  if (!isRadioPlay(b)) return title;
+  const s = (b?.series || []).find((x) => /^\s*\d+\s*$/.test(String(x.seq || '')));
+  if (!s) return title;
+  const core = title
+    .replace(/\s*[-–.:(]*\s*\(?\s*(?:das\s+)?(?:original-)?h(?:ö|oe)rspiel\b.*$/i, '')
+    .replace(/\s*[-–]?\s*(?:folge|band|teil)?\s*\d+\s*$/i, '')
+    .replace(/^marvel'?s\s+/i, '')
+    .replace(/[\s.,;–-]+$/, '').trim();
+  if (!core || core.includes(':') || /^(?:folge|band|teil)\b/i.test(core)) return title;
+  const coreWords = norm(core).split(' ').filter((w) => w.length > 1);
+  const seriesWords = norm(s.title).split(' ').filter((w) => w.length > 1);
+  // the title is the series name and nothing else, or Audible numbers the part in the subtitle
+  // ("Funkel Fuchs, Band 1") while the title is the same for every part
+  const onlySeries = seriesWords.length > 0 && seriesWords.every((w) => coreWords.includes(w)) && coreWords.every((w) => seriesWords.includes(w));
+  const numbered = /\b(?:band|folge|teil)\s*\d+\s*$/i.test(String(b.subtitle || '')) && coreWords.filter((w) => seriesWords.includes(w)).length >= 2;
+  return onlySeries || numbered ? `${core} – Folge ${Number(s.seq)}` : title;
+}
+
+/**
+ * A numbered radio-play part whose Audible title does not tell the parts apart (see displayTitle):
+ * its series name as shown and its part number, else null. Such parts go to the library as
+ * "<series>/Folge NN - <episode>" with the series as author, so a series is one folder and one author
+ * in Audiobookshelf, not split by whichever writer Audible lists for a part.
+ */
+export function radioPlayPart(b) {
+  const shown = displayTitle(b);
+  const m = /^(.*) – Folge (\d+)$/.exec(shown);
+  return shown !== String(b?.title || '') && m ? { series: m[1], part: Number(m[2]) } : null;
+}
+
+/** The episode's own name from the release's file names ("02 - Kapitel 01_ Das Kiesel-Team.mp3"). */
+export function episodeName(files) {
+  for (const f of files || []) {
+    const m = /kapitel\s*0*1\s*[_:\-–]\s*(.+?)\s*(?:\(folge \d+\))?\.(?:mp3|m4a|m4b|flac|ogg|opus|aac)$/i.exec(f);
+    if (m && m[1].trim()) return m[1].trim();
+  }
+  return '';
+}

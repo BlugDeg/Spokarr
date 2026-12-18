@@ -126,7 +126,7 @@ function item(r, manager) {
       <div class="req-bg" style="background-image:url('${cover}')"></div>
       <a href="#/book/${r.asin}"><img src="${cover}" alt=""></a>
       <div class="req-main">
-        <a href="#/book/${r.asin}" class="t">${esc(r.book.title)}</a>
+        <a href="#/book/${r.asin}" class="t">${esc(r.book.displayTitle || r.book.title)}</a>
         <div class="a">${esc(r.book.authors.join(', '))}${r.book.narrators.length ? ' · ' + esc(t('book.narratedBy')) + ' ' + esc(r.book.narrators.join(', ')) : ''}</div>
         <div class="m">
           ${r.requestedBy ? `<span class="who">${avatar(r.requestedBy.username, 'xs')}${esc(r.requestedBy.username)}</span>` : ''}
