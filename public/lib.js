@@ -31,7 +31,7 @@ export const icon = {
   plug: '<svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4"/></svg>',
   logout: '<svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>',
 };
-export const STATUS_ICON = { available: icon.check, pending: icon.clock, downloading: icon.down, processing: icon.clock, not_found: icon.warn, failed: icon.warn, declined: icon.x };
+export const STATUS_ICON = { available: icon.check, partial: icon.check, pending: icon.clock, downloading: icon.down, processing: icon.clock, not_found: icon.warn, failed: icon.warn, declined: icon.x };
 
 export class ApiError extends Error { constructor(code, params, status) { super(code); this.code = code; this.params = params || {}; this.status = status; } }
 export async function api(path, opts = {}) {
@@ -100,7 +100,8 @@ export const languageName = (l) => {
 
 export function badge(status) {
   if (!status) return '';
-  const extra = status.state === 'downloading' && status.progress ? ` ${Math.round(status.progress)} %` : '';
+  const extra = status.state === 'downloading' && status.progress ? ` ${Math.round(status.progress)} %`
+    : status.state === 'partial' ? ` ${status.have}/${status.total}` : '';
   return `<span class="badge b-${status.state}">${STATUS_ICON[status.state] || icon.warn}${esc(t('status.' + status.state))}${extra}</span>`;
 }
 
@@ -119,13 +120,13 @@ export const coverOf = (b, small = true) => (small ? b.coverSmall || b.cover : b
 export function card(b, inSeries = '') {
   const want = String(inSeries).trim().toLowerCase();
   const series = (want && b.series?.find((s) => String(s.title).trim().toLowerCase() === want)) || b.series?.[0];
-  return `<a class="card" href="#/book/${b.asin}" title="${esc(b.title)}">
+  return `<a class="card" href="#/book/${b.asin}" title="${esc(b.displayTitle || b.title)}">
     <div class="cover-box">
       <img class="cover" src="${esc(coverOf(b))}" alt="" loading="lazy">
       ${badge(b.status)}
-      <div class="overlay"><b>${esc(b.title)}</b><small>${esc(b.authors?.[0] || '')}${b.narrators?.length ? ' · ' + esc(b.narrators[0]) : ''}</small>${series ? `<small>${esc(series.title)}${series.seq ? ' #' + esc(series.seq) : ''}</small>` : ''}</div>
+      <div class="overlay"><b>${esc(b.displayTitle || b.title)}</b><small>${esc(b.authors?.[0] || '')}${b.narrators?.length ? ' · ' + esc(b.narrators[0]) : ''}</small>${series ? `<small>${esc(series.title)}${series.seq ? ' #' + esc(series.seq) : ''}</small>` : ''}</div>
     </div>
-    <div class="card-meta"><div class="t">${esc(b.title)}</div><div class="a">${esc(b.authors?.join(', ') || '')}</div>${b.minutes ? `<div class="d">${esc(duration(b.minutes))}</div>` : ''}</div>
+    <div class="card-meta"><div class="t">${esc(b.displayTitle || b.title)}</div><div class="a">${esc(b.authors?.join(', ') || '')}</div>${b.minutes ? `<div class="d">${esc(duration(b.minutes))}</div>` : ''}</div>
   </a>`;
 }
 export const skeletonRow = (title) => `<section class="row"><div class="row-head"><h2>${esc(title)}</h2></div><div class="scroller">${'<div class="skel skel-card"></div>'.repeat(8)}</div></section>`;

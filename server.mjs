@@ -25,7 +25,7 @@ import { folderParts, parseFolderTemplate, PREVIEW_BOOKS } from './src/naming.mj
 import { follow, followsOf, importGoodreads, listOf, listSettings, personalRows, removeFromList, runWatchJobs, setLists, syncHardcover, unfollow } from './src/watch.mjs';
 import { testSab } from './src/sab.mjs';
 import { DEFAULT_PERMISSIONS, LIBRARY_DIR, loadState, save, state } from './src/store.mjs';
-import { appUrl, cached, isHttps, log, logBuffer, logError, logWarn, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
+import { appUrl, displayTitle, cached, isHttps, log, logBuffer, logError, logWarn, randomId, trimUrl, trustedProxy, uncache, UserError } from './src/util.mjs';
 
 const VERSION = JSON.parse(fss.readFileSync(new URL('./package.json', import.meta.url))).version;
 const PORT = Number(process.env.PORT || 5057);
@@ -49,7 +49,7 @@ async function warmGenres(tries = 0) {
 
 async function annotate(books) {
   const st = await statusResolver();
-  return books.map((b) => ({ ...b, status: st(b) }));
+  return books.map((b) => ({ ...b, displayTitle: displayTitle(b), status: st(b) }));
 }
 const mask = (s) => {
   const out = structuredClone(s);
@@ -106,6 +106,7 @@ function applySettings(body) {
     if (g.notifyLanguage !== undefined) s.general.notifyLanguage = g.notifyLanguage === 'de' ? 'de' : 'en';
     if (g.updateCheck !== undefined) s.general.updateCheck = bool(g.updateCheck);
     if (g.requireAuthor !== undefined) s.general.requireAuthor = bool(g.requireAuthor);
+    if (g.seriesFolders !== undefined) s.general.seriesFolders = bool(g.seriesFolders);
     if (g.retryHours !== undefined) s.general.retryHours = Math.min(720, Math.max(0, Math.round(Number(g.retryHours)) || 0));
     if (g.stallHours !== undefined) s.general.stallHours = Math.min(168, Math.max(1, Number(g.stallHours) || 6));
   }
