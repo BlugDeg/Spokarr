@@ -65,3 +65,20 @@ test('when every usable release has failed, the request is not found and searche
   assert.equal(added.length, 2, 'nothing failed is sent again');
   assert.ok(R.nextSearchAt(req), 'searched again on the schedule');
 });
+
+test('after MAX_FAILED_RELEASES replaced releases the next failure leaves the request failed', async () => {
+  // the releases are fine again: asked for once more, the first one is taken
+  state.requests[0].failedGuids = [];
+  const req = await R.createManualRequest(admin, { title: 'Guards! Guards!', author: 'Terry Pratchett', narrator: 'Nigel Planer', language: 'english' });
+  assert.equal(req.status, 'downloading');
+  // five releases of it have failed before; they are not the ones here, so a sixth would be there
+  req.failedGuids = Array.from({ length: R.MAX_FAILED_RELEASES }, (_, i) => `OLD${i}`);
+  const sent = added.length;
+  failedJobs.add(req.download.ref);
+  await R.poll();
+  await settle();
+  assert.equal(req.status, 'failed');
+  assert.equal(req.failedGuids.length, R.MAX_FAILED_RELEASES, 'the sixth is not remembered');
+  assert.equal(added.length, sent, 'no other release is sent');
+  assert.equal(R.nextSearchAt(req), null, 'not searched again on its own');
+});

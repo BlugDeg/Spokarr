@@ -11,7 +11,7 @@ import { libraryTitle } from './util.mjs';
 import { currentTemplate, DEFAULT_FOLDER_TEMPLATE, folderParts, libraryPath } from './naming.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, displayTitle, episodeName, firstAuthor, fitBytes, radioPlayPart, log, logWarn, norm, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
+import { cleanTitle, displayTitle, episodeName, firstAuthor, fitBytes, isEpisode, log, logWarn, norm, radioPlayPart, randomId, realAuthors, safeName, seriesKey, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -48,14 +48,17 @@ function removedCheck(items) {
 const MAX_BOX_PARTS = 12;
 
 /**
- * The library item of a series part, or of the first part of a box ("Folgen 225-227"), when every
- * part it holds is in the library under the same series. Null otherwise.
+ * The library item of a radio-play episode, or of the first part of a box ("Folgen 225-227"), when
+ * every part it holds is in the library under the same series. Null otherwise.
  */
 export function ownedParts(book, partsOf) {
   for (const s of book.series || []) {
     const m = /^\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*$/.exec(String(s.seq || ''));
     const owned = partsOf.get(seriesKey(s.title));
     if (!m || !owned) continue;
+    // a single part only for a radio-play episode: "Dune #1" in the library is one edition of the novel,
+    // and the dramatized or abridged one on Audible must stay requestable
+    if (!m[2] && !isEpisode(book)) continue;
     const from = Number(m[1]);
     const to = Number(m[2] || m[1]);
     if (to < from || to - from + 1 > MAX_BOX_PARTS) continue;
@@ -851,14 +854,17 @@ const savedProgress = new Map();
 export const savedProgressIds = () => [...savedProgress.keys()];
 // what of a download is worth a write of requests.json; progress, eta and the stall clock are not (#288)
 const persisted = (r) => JSON.stringify([r.status, r.message, r.path, r.absId, r.stalled, r.download, r.linkRetryAt]);
-// releases of one request that may fail before it stops and reports the failure
+// releases of one request that may fail and be replaced; the one after them leaves it "failed"
 export const MAX_FAILED_RELEASES = 5;
 const USENET_CLIENTS = new Set(['sab', 'nzbget']);
 
 /**
  * A failed download is replaced by the next usable release that has not failed yet. Only when there is
  * none does the request report the failure; it is then "not found" and searched again on the usual
- * schedule, so a release posted later is still picked up.
+ * schedule, so a release posted later is still picked up. After MAX_FAILED_RELEASES replaced releases
+ * the next failure is not replaced (see poll): the request stays "failed" and is not searched again on
+ * its own, so a book whose every post is broken does not download one after another every few hours.
+ * Retry still searches it.
  */
 export async function replaceFailed(req) {
   const failedTitle = req.release?.title || '';

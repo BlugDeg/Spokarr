@@ -22,7 +22,7 @@ const library = (names) => {
   });
   return parts;
 };
-const box = (seq, title = 'Turbo Trupp') => ({ asin: 'B000000006', title: 'Der erste Einsatz der Moto Trupp', series: [{ title, seq }] });
+const box = (seq, title = 'Turbo Trupp') => ({ asin: 'B000000006', title: 'Der erste Einsatz der Moto Trupp', series: [{ title, seq }], contentType: 'Performance', minutes: 55 });
 
 test('series names of a library item', () => {
   assert.deepEqual(seriesParts('Turbo Trupp #227'), [{ key: 'turbo trupp', part: 227 }]);
@@ -52,4 +52,18 @@ test('partly owned box: how many of its parts are there', () => {
   assert.deepEqual(partlyOwned(box('225-227'), lib), { have: 2, total: 3 });
   assert.equal(partlyOwned(box('228-230'), lib), null, 'none there');
   assert.equal(partlyOwned(box('225'), lib), null, 'a single part is there or not');
+});
+
+test('a single part is owned through the library only for a radio-play episode', () => {
+  // "Dune #1" without ASIN in the library is one edition of the novel: the dramatized adaptation and the
+  // abridged reading on Audible stay requestable
+  const lib = library(['Dune #1']);
+  const dune = (extra) => ({ asin: 'B000000007', title: 'Dune', series: [{ title: 'Dune', seq: '1' }], ...extra });
+  assert.equal(ownedParts(dune({ contentType: 'Product', minutes: 1265 }), lib), null, 'another reading');
+  assert.equal(ownedParts(dune({ contentType: 'Product', minutes: 480, abridged: true }), lib), null, 'abridged');
+  assert.equal(ownedParts(dune({ contentType: 'Performance', minutes: 1500, title: 'Dune (Dramatized Adaptation)' }), lib), null, 'a full-cast novel');
+  assert.equal(ownedParts(dune({}), lib), null, 'stored before the content type was kept');
+  assert.equal(ownedParts(dune({ contentType: 'Performance', minutes: 60 }), lib)?.id, 'item0', 'an episode');
+  // a box counts by its parts, whatever kind of book Audible says it is
+  assert.equal(ownedParts({ ...box('225-227'), contentType: 'Product', minutes: 200 }, library(['Turbo Trupp #225', 'Turbo Trupp #226', 'Turbo Trupp #227']))?.id, 'item0');
 });

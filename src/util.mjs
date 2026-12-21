@@ -257,6 +257,19 @@ export const isDrama = (t) => /\bh(?:oe|o)?rspiel\b|\bhoorspel\b|full cast|volle
 export const isRadioPlay = (b) => b?.drama === true || /^(?:performance|radio\/tv program)$/i.test(String(b?.contentType || ''))
   || isDrama(norm(`${b?.title || ''} ${b?.subtitle || ''}`));
 
+// An episode runs about an hour; the longest numbered part seen in some 8,000 Audible titles (DE, US)
+// is a 180-minute special ("Die drei ??? und der Puppenmacher"). Full-cast productions of novels whose
+// title is their series name run 5 to 11 hours ("The Sandman", "Impact Winter", GraphicAudio).
+export const MAX_EPISODE_MINUTES = 180;
+
+/**
+ * A radio-play episode: a radio play (above) no longer than MAX_EPISODE_MINUTES. Only such a book is
+ * matched by its series part alone, shown and filed as "<series> – Folge n" and owned through a library
+ * item of the same part. A longer one (a full-cast novel, a collection) is matched as on any other book.
+ * A book without a runtime (added by hand, stored before) counts by its kind alone.
+ */
+export const isEpisode = (b) => isRadioPlay(b) && !(Number(b?.minutes) > MAX_EPISODE_MINUTES);
+
 /**
  * The title to show for a numbered radio-play part whose Audible title does not tell the parts apart
  * ("Kiesel und seine Wal-Freunde 1", "… - Folge 12", "Marvels Kiesel und seine Wal-Freunde (Hörspiel
@@ -265,7 +278,7 @@ export const isRadioPlay = (b) => b?.drama === true || /^(?:performance|radio\/t
  */
 export function displayTitle(b) {
   const title = String(b?.title || '');
-  if (!isRadioPlay(b)) return title;
+  if (!isEpisode(b)) return title;
   const s = (b?.series || []).find((x) => /^\s*\d+\s*$/.test(String(x.seq || '')));
   if (!s) return title;
   const core = title

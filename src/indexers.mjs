@@ -4,7 +4,7 @@ import { chaptarrEnabled, chaptarrReleases } from './chaptarr.mjs';
 import { clientFor } from './downloads.mjs';
 import { volumeOf } from './util.mjs';
 import { state } from './store.mjs';
-import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, isDrama, isRadioPlay, LATIN_FOLD, log, norm, radioPlayPart, seriesCore, trimUrl, UserError, WORD_SEP } from './util.mjs';
+import { cleanTitle, decodeXml, fetchJson, GERMAN_TRANSLIT, isDrama, isEpisode, LATIN_FOLD, log, norm, radioPlayPart, seriesCore, trimUrl, UserError, WORD_SEP } from './util.mjs';
 
 function parseNewznab(xml) {
   const items = [];
@@ -203,7 +203,7 @@ function titleHit(title, words) {
  * carry other numbers ("Teil 1 von 2").
  */
 export function seriesPart(book) {
-  if (!isRadioPlay(book)) return null;
+  if (!isEpisode(book)) return null;
   const titleWords = new Set(norm(cleanTitle(book.title)).split(' '));
   for (const s of book.series || []) {
     const n = parseFloat(String(s.seq || '').replace(',', '.'));
@@ -271,7 +271,7 @@ export function scoreRelease(book, rel) {
     s -= 50; minus.push('wrong_volume');
   } else {
     // a bare number counts only for a radio play: in a novel's release it is a bitrate or a year ("Dune.2021.MP3.128")
-    relVol = wantVol == null ? null : volumeOf(rel.title) ?? (isRadioPlay(book) ? bareVolume(rel.title, ownNumbers) : null);
+    relVol = wantVol == null ? null : volumeOf(rel.title) ?? (isEpisode(book) ? bareVolume(rel.title, ownNumbers) : null);
     if (relVol != null && relVol !== wantVol) { s -= 50; minus.push('wrong_volume'); }
     // A radio-play part whose title is only the series name: a release naming no part at all cannot be
     // told apart from the other parts, or from a song single of the series ("Titel-Song")

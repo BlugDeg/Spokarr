@@ -52,7 +52,7 @@ test('a radio play is told by Audible\'s content type or by its title', () => {
   assert.equal(isRadioPlay({ title: 'Thrush Green', subtitle: 'A Full-Cast BBC Radio Drama', contentType: 'Product' }), true);
   assert.equal(isRadioPlay({ title: 'Red Rising', contentType: 'Product', drama: true }), true, 'requested by hand as a radio play');
   // the same title as a radio play is matched by its part
-  const play = novel('Dune', 'Frank Herbert', 'Dune', { contentType: 'Performance' });
+  const play = novel('Dune', 'Frank Herbert', 'Dune', { contentType: 'Performance', minutes: 70 });
   assert.equal(seriesPart(play), 1);
   assert.ok(scoreRelease(play, rel('Frank Herbert - Dune 02')).minus.includes('wrong_volume'));
 });
