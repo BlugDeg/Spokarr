@@ -3,6 +3,14 @@
 All notable changes to Spokarr. The format follows [Keep a Changelog](https://keepachangelog.com/),
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Titles with the series in front** ("Gregor 3. Gregor und der Spiegel der Wahrheit"): when the full
+  title finds nothing usable, Spokarr searches the title after that prefix as well, also with the
+  author's surname. A release named without the series counts when it names the author. (#301,
+  reported by @LukasMarrer)
+
 ## [0.16.1] – 2026-12-13
 
 ### Fixed
