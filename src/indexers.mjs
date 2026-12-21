@@ -169,6 +169,23 @@ export function mainTitle(title) {
   return distinct.length >= 3 ? main : null;
 }
 
+/**
+ * The title without a series prefix in front of it: German Audible titles often read "Gregor 3. Gregor
+ * und der Spiegel der Wahrheit" or "Eragon 2: Der Auftrag des Ältesten", while release names write the
+ * number their own way ("Band 03", "F03") or leave it out. Only when the words before the number are the
+ * series' (or come back in the rest), and the rest is distinctive on its own.
+ */
+export function withoutSeriesPrefix(book) {
+  const m = /^(.{1,60}?)[\s,]+(\d{1,3})\s*[.:]\s+(.+)$/.exec(cleanTitle(book?.title));
+  if (!m) return null;
+  const wordsOf = (t) => norm(noApos(t)).split(' ').filter((w) => w.length > 1 && !/^\d+$/.test(w));
+  const prefix = wordsOf(m[1]);
+  const rest = wordsOf(m[3]);
+  const known = new Set([...rest, ...(book.series || []).flatMap((x) => wordsOf(x.title))]);
+  if (!prefix.length || !prefix.every((w) => known.has(w))) return null;
+  return rest.filter((w) => !STOPWORDS.has(w)).length >= 2 ? m[3].trim() : null;
+}
+
 // Share of the title's words that the release name contains
 function titleHit(title, words) {
   const titleWords = norm(noApos(title)).split(' ').filter((w) => w.length > 1);
@@ -183,8 +200,9 @@ export function scoreRelease(book, rel) {
   const words = new Set(n.split(' '));
   let hit = titleHit(cleanTitle(book.title), words);
   // A release named without the part after the colon: it only counts together with the author (below)
-  const main = hit < 0.75 ? mainTitle(book.title) : null;
-  const mainOnly = !!main && titleHit(main, words) >= 0.75;
+  // (or without the series prefix in front: "Der Auftrag des Ältesten" for "Eragon 2. Der Auftrag …", #301)
+  const main = hit < 0.75 ? [mainTitle(book.title), withoutSeriesPrefix(book)].find((t) => t && titleHit(t, words) >= 0.75) : null;
+  const mainOnly = !!main;
   if (mainOnly) hit = titleHit(main, words);
   const minus = [];
   const plus = [];
@@ -335,11 +353,19 @@ export async function findReleases(book, term = '') {
     // Nothing usable with the subtitle: release names often leave it out, so search the title without
     // it as well, also with the author's surname in front
     const main = mainTitle(book.title);
+    const surname = norm(book.authors[0] || '').split(' ').pop();
     // (not after a Prowlarr timeout: another 150 s wait helps nobody, #247)
-    if (main && !errors.some((e) => e?.code === 'prowlarr_timeout') && !scored().some((r) => r.ok)) {
-      const surname = norm(book.authors[0] || '').split(' ').pop();
+    const again = () => !errors.some((e) => e?.code === 'prowlarr_timeout') && !scored().some((r) => r.ok);
+    if (main && again()) {
       log('Searching without the subtitle:', main);
       await run([main, surname ? `${surname} ${main}` : '']);
+    }
+    // Nothing usable under "Gregor 3. Gregor und der Spiegel der Wahrheit": release names write the
+    // series and its number their own way, so the title after that prefix is searched as well (#301)
+    const plainTitle = withoutSeriesPrefix(book);
+    if (plainTitle && again()) {
+      log('Searching without the series prefix:', plainTitle);
+      await run([plainTitle, surname ? `${surname} ${plainTitle}` : '']);
     }
   }
   if (!seen.size && errors.length) throw errors[0];
