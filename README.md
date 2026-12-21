@@ -77,7 +77,8 @@ For admins:
 - Release matching on title, author, narrator, language, abridged or not, dramatizations and size per
   minute. "View releases" shows the score with its reasons and lets you pick by hand. The rules are
   listed under [How releases are scored](#how-releases-are-scored).
-- Import to `Author/Title` with `metadata.json` and cover. Audiobookshelf scans and matches the book,
+- Import to `Author/Title` with `metadata.json` and cover, or to a folder layout of your own
+  (see [Library folders](#library-folders)). Audiobookshelf scans and matches the book,
   and it is tagged "Requested by &lt;name&gt;".
 - Chapters for releases with one file per track, from the files' title tags or from Audible when the
   runtime matches.
@@ -354,6 +355,39 @@ on their first sign-in; everyone else gets the default permissions from **Settin
 
 A release is picked automatically at 50 points or more. Everything else can be chosen under
 **View releases**.
+
+### Library folders
+
+**Settings → Audiobookshelf → Library folders** sets where an import puts each book below `LIBRARY_DIR`.
+The default `{author}/{title}` is the layout Spokarr has always used. Examples of what the template
+gives appear as you type. With Chaptarr as backend, Chaptarr does the import and its own naming applies (except for a release
+picked by hand, which Spokarr imports itself).
+
+| Token | Value |
+|---|---|
+| `{author}` | First author |
+| `{title}` | Title without bracketed notes such as "(Unabridged)", as in the folders Spokarr has always made |
+| `{narrator}` | First narrator |
+| `{series}`, `{seriesPart}` | First series and the book's number in it |
+| `{year}` | Year of the Audible release (for a manual request: the year entered) |
+| `{asin}` | Audible ASIN (empty for manual requests) |
+
+- `/` starts a new folder. A folder whose tokens are all empty is left out with its text, so
+  `{author}/{series}/{title}` puts a book without a series in `Author/Title`.
+- Text in braces around a token is kept only when the token has a value: `{year - }{title}` gives
+  `2017 - All Systems Red`, or `All Systems Red` when the year is unknown.
+- `{seriesPart:00}` pads the leading number to two digits (`01`, `01.5`; a range `1-2` becomes `01-2`).
+- The last folder must contain `{title}`, so that every book gets a folder of its own.
+- `{author}/{series}/{seriesPart - }{title}` follows the layout Audiobookshelf
+  [describes](https://www.audiobookshelf.org/docs/documentation/libraries/book-library/directory-structure).
+  With more than two folder levels, a folder on the way that is already a book folder (a standalone
+  "Foundation" next to the series "Foundation") gets a ` (2)`, so the series does not go inside the book.
+- A value too long for a folder name (240 bytes) is shortened: other long values first, then the title,
+  which always keeps part of its text.
+- The template applies to new imports only. Nothing in the library is moved or renamed.
+
+**Keep .nfo files** leaves a release's `.nfo` in the book folder. Without it, `.nfo` files are removed with
+`.par2`, `.sfv` and the other download files.
 
 ## Security notes
 

@@ -21,6 +21,7 @@ import { testChaptarr } from './src/chaptarr.mjs';
 import { createInvite, deleteInvite, inviteInfo, publicInvite, redeemInvite } from './src/invites.mjs';
 import { availableUpdate, checkUpdateNow, latestRelease, startUpdateCheck } from './src/update.mjs';
 import { testNzbget } from './src/nzbget.mjs';
+import { folderParts, parseFolderTemplate, PREVIEW_BOOKS } from './src/naming.mjs';
 import { follow, followsOf, importGoodreads, listOf, listSettings, personalRows, removeFromList, runWatchJobs, setLists, syncHardcover, unfollow } from './src/watch.mjs';
 import { testSab } from './src/sab.mjs';
 import { DEFAULT_PERMISSIONS, LIBRARY_DIR, loadState, save, state } from './src/store.mjs';
@@ -68,6 +69,10 @@ const bool = (v) => v === true;
 
 function applySettings(body) {
   const s = state.settings;
+  // checked before anything is changed: a wrong template must not leave the other sections half saved
+  const lib = body.library;
+  const template = lib?.folderTemplate !== undefined ? String(lib.folderTemplate).trim() : undefined;
+  if (template !== undefined) parseFolderTemplate(template);
   if (body.general) {
     const g = body.general;
     if (g.region !== undefined) {
@@ -119,6 +124,13 @@ function applySettings(body) {
     };
     if (next.enabled && (!next.issuer || !next.clientId)) throw new UserError('oidc_incomplete');
     s.oidc = next;
+  }
+  if (lib) {
+    s.library = {
+      ...s.library,
+      folderTemplate: template !== undefined ? template : s.library.folderTemplate,
+      keepNfo: lib.keepNfo !== undefined ? bool(lib.keepNfo) : s.library.keepNfo,
+    };
   }
   if (body.abs) {
     const a = body.abs;
@@ -507,6 +519,16 @@ route('PUT', '/api/settings', ADMIN, async ({ body }) => {
   }
   return { ...mask(state.settings), regions: Object.keys(REGIONS), effectiveLanguage: contentLanguage(), events: EVENTS, latest: latestRelease() };
 });
+// Settings → Audiobookshelf: where the example books would go with the template typed so far
+// (asked on every pause in typing, so a mistake is an answer, not an error that would go to the log)
+route('POST', '/api/settings/folder-preview', ADMIN, ({ body }) => {
+  let parsed;
+  try { parsed = parseFolderTemplate(body?.folderTemplate); } catch (e) {
+    if (!(e instanceof UserError)) throw e;
+    return { examples: [], error: e.code, params: e.params };
+  }
+  return { examples: PREVIEW_BOOKS.map((b) => path.posix.join(LIBRARY_DIR, ...folderParts(parsed, b))) };
+});
 route('POST', '/api/settings/test/abs', ADMIN, async ({ body }) => {
   const url = trimUrl(body.url ?? state.settings.abs.url);
   const info = await absStatus(url);
@@ -618,6 +640,10 @@ try {
   logError(e.message);
   await flushLog();
   process.exit(1);
+}
+// FOLDER_TEMPLATE or a hand-edited settings.json: imports use the default until the template is fixed
+try { parseFolderTemplate(state.settings.library?.folderTemplate); } catch (e) {
+  logWarn(`Library folder template "${state.settings.library?.folderTemplate}" is not valid (${e.code}); imports use {author}/{title}`);
 }
 server.listen(PORT, () => {
   log(`Spokarr ${VERSION} listening on port ${server.address().port} (Audible ${state.settings.general.region}, language ${contentLanguage()})`);
