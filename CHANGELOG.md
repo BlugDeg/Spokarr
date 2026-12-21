@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Library folders** under *Settings → Audiobookshelf*: a folder template decides where an import
+  puts each book below the library folder. The default `{author}/{title}` is the layout as before;
+  `{author}/{series}/{seriesPart:00 - }{year - }{title}` gives
+  `Martha Wells/The Murderbot Diaries/01 - 2017 - All Systems Red`. Tokens: `{author}` `{title}`
+  `{narrator}` `{series}` `{seriesPart}` `{year}` `{asin}`; text in braces around a token only shows
+  when the token has a value, and a folder whose tokens are all empty is left out. The page shows
+  example paths while you type. *Keep .nfo files* keeps the release's `.nfo` in the book folder.
+  `FOLDER_TEMPLATE` and `KEEP_NFO` pre-fill both. Nothing in an existing library is moved.
+  (#302, by @aniqueta)
+
 ### Fixed
 - **Titles with the series in front** ("Gregor 3. Gregor und der Spiegel der Wahrheit"): when the full
   title finds nothing usable, Spokarr searches the title after that prefix as well, also with the
