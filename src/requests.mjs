@@ -8,9 +8,10 @@ import { findReleases, searchesChaptarr } from './indexers.mjs';
 import { CLIENT_NAMES, clientStatus, removeClientDownload, startClientDownload } from './downloads.mjs';
 import { chaptarrEnabled, chaptarrGrab, chaptarrSearchAgain, sendToChaptarr } from './chaptarr.mjs';
 import { libraryTitle } from './util.mjs';
+import { currentTemplate, folderParts, libraryPath } from './naming.mjs';
 import { notify } from './notify.mjs';
 import { LIBRARY_DIR, save, state } from './store.mjs';
-import { cleanTitle, firstAuthor, fitBytes, log, logWarn, norm, randomId, realAuthors, safeName, uncache, UserError } from './util.mjs';
+import { cleanTitle, firstAuthor, log, logWarn, norm, randomId, realAuthors, uncache, UserError } from './util.mjs';
 
 // States: pending → (approved) searching → downloading → processing → available
 //         declined | not_found | failed
@@ -478,6 +479,13 @@ export async function declineRequest(admin, id) {
 }
 
 const JUNK = /\.(par2|nzb|sfv|srr|nfo|url|torrent|exe|lnk)$/i;
+// what an import removes or leaves out: the release's .nfo stays when the settings say so ("Keep .nfo files")
+const JUNK_NO_NFO = /\.(par2|nzb|sfv|srr|url|torrent|exe|lnk)$/i;
+const isJunk = (name) => (state.settings.library?.keepNfo === true ? JUNK_NO_NFO : JUNK).test(name);
+// the files that make a folder a book: audio, ebooks, or the metadata.json every import writes (a book
+// with disc folders has its audio only below); a series folder holds only book folders
+const BOOK_CONTENT = /\.(mp3|m4b|m4a|aac|aax|flac|ogg|oga|opus|wma|wav|mp4|epub|pdf|mobi|azw3?)$/i;
+const isBookFolder = (dir) => { try { return fss.readdirSync(dir).some((f) => f === 'metadata.json' || BOOK_CONTENT.test(f)); } catch { return false; } };
 // files that make up an audiobook folder: audio, cover images, ebooks, cue sheets and metadata
 const BOOK_FILE = /\.(mp3|m4b|m4a|aac|aax|flac|ogg|oga|opus|wma|wav|mp4|jpe?g|png|webp|gif|epub|pdf|mobi|azw3?|cue|json|opf|abs)$/i;
 
@@ -489,7 +497,7 @@ async function linkOrCopy(src, dest) {
     for (const f of await fs.readdir(src)) await linkOrCopy(path.join(src, f), path.join(dest, f));
     return;
   }
-  if (JUNK.test(src)) return;
+  if (isJunk(path.basename(src))) return;
   try { await fs.link(src, dest); } catch { await fs.copyFile(src, dest); }
 }
 
@@ -530,11 +538,23 @@ export async function flattenSingleFolder(dest) {
 async function importDownload(req, storage, keepSource) {
   const book = req.book;
   const authors = realAuthors(book.authors);
-  // folder names within the 255-byte limit, with room for a " (12)" suffix
-  const author = fitBytes(safeName(authors[0] || 'Unknown'), 240);
-  const title = fitBytes(safeName(cleanTitle(book.title)), 240);
-  let dest = path.join(LIBRARY_DIR, author, title);
-  for (let i = 2; fss.existsSync(dest); i++) dest = path.join(LIBRARY_DIR, author, `${title} (${i})`);
+  // folder names from the library folder template (default "{author}/{title}"), each within the 255-byte
+  // limit with room for a " (12)" suffix
+  const names = folderParts(currentTemplate(state.settings), book);
+  // With more than two levels, a folder above the book that is a book folder itself gets a suffix: with
+  // "{author}/{series}/{title}", the series "Foundation" would otherwise land inside the standalone book
+  // "Foundation", and Audiobookshelf could take both for one book. Author/Title (the
+  // default) is left as it always was, also for an author folder with a stray audio file in it.
+  const nested = names.length > 2;
+  let dir = LIBRARY_DIR;
+  for (const n of names.slice(0, -1)) {
+    let next = path.join(dir, n);
+    for (let i = 2; fss.existsSync(next) && (!fss.statSync(next).isDirectory() || (nested && isBookFolder(next))); i++) next = path.join(dir, `${n} (${i})`);
+    dir = next;
+  }
+  const title = names[names.length - 1];
+  let dest = libraryPath(LIBRARY_DIR, [path.relative(LIBRARY_DIR, dir), title].filter(Boolean));
+  for (let i = 2; fss.existsSync(dest); i++) dest = path.join(dir, `${title} (${i})`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
   if (keepSource) {
     // a single-file torrent becomes a folder with that file
@@ -569,7 +589,7 @@ async function importDownload(req, storage, keepSource) {
   // after flattening: a release wrapped in one folder has its .par2/.sfv/.nfo inside that folder (#65)
   if (!keepSource) {
     for (const f of await fs.readdir(dest)) {
-      if (JUNK.test(f)) await fs.rm(path.join(dest, f), { force: true });
+      if (isJunk(f)) await fs.rm(path.join(dest, f), { force: true });
     }
   }
   // Audiobookshelf metadata file, read on scan

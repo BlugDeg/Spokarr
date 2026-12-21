@@ -208,10 +208,45 @@ function abs() {
       ${field(t('settings.apiKey'), keyInput('apiKey', a.hasApiKey), t('settings.absKeyHint'))}
       ${field(t('settings.library'), `<select name="libraryId"><option value="">–</option>${libs.filter((l) => l.mediaType === 'book').map((l) => `<option value="${esc(l.id)}" ${l.id === a.libraryId ? 'selected' : ''}>${esc(l.name)}${l.folders?.length ? ' – ' + esc(l.folders.join(', ')) : ''}</option>`).join('')}</select>`, t('settings.libraryHint'))}
       ${field(t('settings.libraryMount'), text('libraryMount', a.libraryMount, 'placeholder="/audiobooks"'), t('settings.libraryMountHint', { dir: data.libraryDir }))}`, '', 'audiobookshelf')}
+    ${folders()}
     ${saveBar(`<button type="button" class="btn btn-ghost" id="test">${icon.plug}${esc(t('settings.test'))}</button>`)}
   </form>
   ${sso()}`;
 }
+
+// the hint names the tokens in braces, which t() would otherwise fill in as (empty) parameters
+const TOKENS = Object.fromEntries(['author', 'title', 'narrator', 'series', 'seriesPart', 'year', 'asin'].map((k) => [k, `{${k}}`]));
+// Where an import puts a book below the library folder, with examples for the template typed so far
+function folders() {
+  const l = data.library || {};
+  return section(t('settings.folders'), `
+      ${field(t('settings.folderTemplate'), text('folderTemplate', l.folderTemplate ?? '{author}/{title}', 'class="mono" placeholder="{author}/{title}" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="200"'), t('settings.folderTemplateHint', TOKENS))}
+      <div class="folder-preview" data-preview aria-live="polite"></div>
+      ${toggle('keepNfo', !!l.keepNfo, t('settings.keepNfo'), t('settings.keepNfoHint'))}`, t('settings.foldersHint'));
+}
+function bindFolders(f) {
+  const out = f.querySelector('[data-preview]');
+  let timer = 0;
+  let seq = 0;
+  const show = async () => {
+    const mine = ++seq;
+    try {
+      const r = await post('/api/settings/folder-preview', { folderTemplate: f.folderTemplate.value });
+      if (mine !== seq) return; // an answer for older text
+      if (r.error) {
+        out.innerHTML = `<small class="test-result err">${icon.warn}${esc(t('err.' + r.error, r.params))}</small>`;
+        return;
+      }
+      out.innerHTML = `<small>${esc(t('settings.folderExamples'))}</small>${r.examples.map((p) => `<code>${esc(p)}</code>`).join('')}`;
+    } catch (err) {
+      if (mine !== seq) return;
+      out.innerHTML = `<small class="test-result err">${icon.warn}${esc(errText(err))}</small>`;
+    }
+  };
+  f.folderTemplate.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(show, 300); });
+  show();
+}
+const folderValues = (f) => ({ folderTemplate: f.folderTemplate.value, keepNfo: f.keepNfo.checked });
 
 // Single sign-on: a card of its own below, with its own save button
 const ssoRedirect = () => `${(data.general.appUrl || location.origin).replace(/\/+$/, '')}/api/auth/oidc/callback`;
@@ -274,6 +309,7 @@ function bindAbs() {
 }
 function bindAbsForm() {
   const f = document.getElementById('f');
+  bindFolders(f);
   const values = () => ({ url: f.url.value, publicUrl: f.publicUrl.value, apiKey: secretValue(f.apiKey), libraryId: f.libraryId.value, libraryMount: f.libraryMount.value });
   f.querySelector('#test').addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try {
@@ -281,6 +317,8 @@ function bindAbsForm() {
       const keep = values();
       libraries = r.libraries;
       data.abs = { ...data.abs, ...keep, hasApiKey: keep.apiKey !== null && (data.abs.hasApiKey || !!keep.apiKey) };
+      // the folder fields are drawn again too: keep what was typed there
+      data.library = { ...data.library, ...folderValues(f) };
       // only the Audiobookshelf form is drawn again (for the library list): the SSO card is left as it is
       const fresh = document.createElement('div');
       fresh.innerHTML = abs();
@@ -294,7 +332,7 @@ function bindAbsForm() {
   f.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(f.querySelector('[type=submit]'), async () => {
-      try { await save({ abs: values() }); session.config.absUrl = data.abs.publicUrl || data.abs.url; await reloadAbs('fsso'); } catch (err) { toast(errText(err), 'err'); }
+      try { await save({ abs: values(), library: folderValues(f) }); session.config.absUrl = data.abs.publicUrl || data.abs.url; await reloadAbs('fsso'); } catch (err) { toast(errText(err), 'err'); }
     });
   });
 }

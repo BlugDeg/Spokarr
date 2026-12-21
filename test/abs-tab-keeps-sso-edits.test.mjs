@@ -67,6 +67,7 @@ globalThis.__H = {
   view,
   api: async (m, p, b) => {
     if (p === '/api/settings/test/abs') return { version: '2.38.0', libraries: [{ id: 'lib1', name: 'Books', mediaType: 'book' }] };
+    if (p === '/api/settings/folder-preview') return { examples: ['/audiobooks/A/B'] };
     if (p === '/api/settings' && m === 'PUT') { Object.assign(stored, b); return structuredClone(stored); }
     if (p === '/api/settings') return structuredClone(stored);
     return [];
@@ -81,7 +82,7 @@ globalThis.document = {
 globalThis.location = { origin: 'http://127.0.0.1', hash: '#/settings/abs' };
 const { pageSettings } = await import(pathToFileURL(path.join(sb, 'pages/settings.js')).href);
 const fresh = () => {
-  stored = { general: { appUrl: '' }, abs: { url: 'http://abs:80', publicUrl: '', hasApiKey: true, libraryId: 'lib1', libraryMount: '' }, oidc: { enabled: false }, libraryDir: '/audiobooks' };
+  stored = { general: { appUrl: '' }, abs: { url: 'http://abs:80', publicUrl: '', hasApiKey: true, libraryId: 'lib1', libraryMount: '' }, library: { folderTemplate: '{author}/{title}', keepNfo: false }, oidc: { enabled: false }, libraryDir: '/audiobooks' };
   ids.clear();
 };
 const typeSso = () => {
@@ -105,11 +106,14 @@ test('testing Audiobookshelf keeps the unsaved SSO card', async () => {
 test('saving Audiobookshelf keeps the unsaved SSO card', async () => {
   fresh();
   await pageSettings('abs');
+  delete stored.library;
   typeSso();
   await document.getElementById('f').fire('submit');
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(ssoNow(), TYPED);
   assert.equal(stored.oidc.enabled, false, 'the SSO card itself was not saved');
+  // the folder settings are saved with the Audiobookshelf form (the stub stores what the PUT sends)
+  assert.deepEqual(Object.keys(stored.library || {}).sort(), ['folderTemplate', 'keepNfo']);
 });
 
 test('saving the SSO card keeps unsaved Audiobookshelf edits', async () => {
@@ -120,4 +124,20 @@ test('saving the SSO card keeps unsaved Audiobookshelf edits', async () => {
   await document.getElementById('fsso').fire('submit');
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(document.getElementById('f').publicUrl.value, 'https://abs.example.com');
+});
+
+test('testing Audiobookshelf keeps the typed folder template and the .nfo switch', async () => {
+  fresh();
+  await pageSettings('abs');
+  const f = document.getElementById('f');
+  f.folderTemplate.value = '{author}/{year - }{title}';
+  f.keepNfo.checked = true;
+  // the Test button draws the form again in a new element, from data.library: that HTML must carry what was typed
+  const made = [];
+  const create = document.createElement;
+  document.createElement = () => { const el = create(); made.push(el); return el; };
+  try { await f.querySelector('#test').fire('click'); } finally { document.createElement = create; }
+  const html = made.map((el) => el.innerHTML).join('');
+  assert.match(html, /value="\{author\}\/\{year - \}\{title\}"/);
+  assert.match(html, /name="keepNfo" checked/);
 });

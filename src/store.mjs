@@ -95,6 +95,11 @@ function settingsFromEnv() {
       discord: { enabled: false, webhook: '', events: ['pending', 'available', 'failed', 'stalled'] },
       ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token: '', events: ['pending', 'available', 'failed', 'stalled'] },
     },
+    // where an import puts a book below LIBRARY_DIR (src/naming.mjs), and whether its .nfo stays
+    library: {
+      folderTemplate: env.FOLDER_TEMPLATE || '{author}/{title}',
+      keepNfo: env.KEEP_NFO === 'true',
+    },
     abs: {
       url: trimUrl(env.ABS_URL),
       publicUrl: trimUrl(env.ABS_PUBLIC_URL || env.ABS_URL),
@@ -198,6 +203,7 @@ export async function loadState() {
       ...seed, ...stored,
       general: { ...seed.general, ...stored.general },
       abs: { ...seed.abs, ...stored.abs },
+      library: { ...seed.library, ...stored.library },
       sab: { ...seed.sab, ...stored.sab },
       nzbget: { ...seed.nzbget, ...stored.nzbget },
       qbit: { ...seed.qbit, ...stored.qbit },
